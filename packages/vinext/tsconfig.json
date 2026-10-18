@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    "noEmit": false,
+    "baseUrl": "../..",
+    "paths": {
+      "@mintcd/sync-engine/integrations/vinext/node": ["dist/cli/index.d.ts"],
+      "@mintcd/sync-engine/*": ["dist/*/index.d.ts", "dist/*.d.ts"]
+    }
+  },
+  "include": ["src/**/*.ts"]
+}

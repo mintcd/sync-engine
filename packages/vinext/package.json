@@ -1,0 +1,29 @@
+{
+  "name": "@mintcd/sync-engine-vinext",
+  "version": "1.0.0",
+  "description": "Typed offline-first sync generation for Vinext and Cloudflare D1.",
+  "type": "module",
+  "license": "MIT",
+  "sideEffects": false,
+  "repository": { "type": "git", "url": "git+https://github.com/mintcd/sync-engine.git", "directory": "packages/vinext" },
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
+    "./config": { "types": "./dist/config.d.ts", "import": "./dist/config.js" },
+    "./client": { "types": "./dist/client.d.ts", "import": "./dist/client.js" },
+    "./worker": { "types": "./dist/worker.d.ts", "import": "./dist/worker.js" },
+    "./server": { "types": "./dist/server.d.ts", "import": "./dist/server.js" },
+    "./node": { "types": "./dist/node.d.ts", "import": "./dist/node.js" },
+    "./discovery": { "types": "./dist/discovery.d.ts", "import": "./dist/discovery.js" },
+    "./vite": { "types": "./dist/vite.d.ts", "import": "./dist/vite.js" }
+  },
+  "bin": { "sync-engine-vinext": "./dist/bin.js" },
+  "files": ["dist", "src", "README.md", "LICENSE"],
+  "dependencies": { "@mintcd/sync-engine": "^2.2.0" },
+  "devDependencies": { "@mintcd/sync-engine": "file:../.." },
+  "peerDependencies": { "vite": ">=8.3.4 <9", "vinext": "^1.2.1" },
+  "peerDependenciesMeta": { "vite": { "optional": true }, "vinext": { "optional": true } },
+  "engines": { "node": "^20.19.0 || >=22.12.0" },
+  "publishConfig": { "access": "public", "registry": "https://registry.npmjs.org/" },
+  "scripts": { "build": "tsc -p tsconfig.json", "prepack": "npm run build" }
+}
