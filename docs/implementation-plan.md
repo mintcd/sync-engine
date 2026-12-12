@@ -224,7 +224,7 @@ local Vinext/Chromium/workerd fixture and must not be claimed by that fixture.
 
 ## 6. Schema-driven client and dedicated Vinext package (implemented)
 
-Implemented for core 2.2.0 and `@mintcd/sync-engine-vinext` 1.0.0.
+Implemented for core 2.3.0 and `@mintcd/sync-engine-vinext` 2.0.0.
 The portable engine adds typed collection queries and optional CRUD intent
 builders; a shared declarative CRUD model supplies codecs, optimistic previews,
 canonical application and a field-patch policy. Vinext generation composes the
@@ -240,10 +240,16 @@ in workerd and generated offline clients in Chromium, including retained local
 work and account isolation. TypeScript configuration uses a trusted build-time
 module with `defineSyncConfig`; plain JSON remains supported without evaluation.
 
+The current generated browser module exports only `useSyncEngine`, with runtime
+configuration supplied by the package's `createSyncConfig`. Core checkpoints
+and opt-in deployment rebuilds extend this milestone under
+[ADR-0009](adr/0009-materialized-authority-bootstrap.md) and
+[ADR-0010](adr/0010-deployment-replica-rebootstrap.md).
+
 ## 7. Other extensions after the Vinext package milestone
 
 Use the working client -> IndexedDB -> HTTP -> D1 path to validate extension ports.
-Then prioritize React subscriptions, existing-data adoption, or a GitHub
+Then prioritize existing-data adoption or a GitHub
 projection based on application needs. A GitHub delivery design must settle target
 representation, idempotency/version guards, durable progress, and import-loop
 prevention before implementation. Authority switching is a separate decision.
@@ -266,5 +272,5 @@ Do not copy legacy API names or storage tables as an implicit compatibility prom
   an authority or import source is separate work.
 
 Change a default in the requirements and corresponding ADR before depending on
-a different behavior. Stages 1-6 are implemented in core 2.2.0 and the Vinext
-package 1.0.0. Stage 7 extensions remain separate decisions.
+a different behavior. Stages 1-6 are implemented in core 2.3.0 and the Vinext
+package 2.0.0. Stage 7 extensions remain separate decisions.

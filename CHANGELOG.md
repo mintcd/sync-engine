@@ -1,5 +1,32 @@
 # Changelog
 
+## 2.3.0 / Vinext 2.0.0 — 2026-10-18
+
+- Core 2.3 adds `exportRecordBootstrap` and `installRecordBootstrap` for bounded,
+  validated materialized authority checkpoints. Fresh replicas install records
+  atomically at the real canonical watermark and continue incremental sync
+  without replaying prior history or resetting authority data.
+- Added opt-in Vinext deployment rebuilds through an application-supplied
+  `deploymentVersion`. A changed marker prepares an authenticated snapshot in a
+  fresh local replica; a matching marker retains its identity and offline state.
+  Retained pending work blocks replacement, including account/stream switches,
+  and failed rebuilds preserve the previous replica.
+- Added registry `replace` for draining cooperating owners and publishing a
+  replacement descriptor with rollback on failure, plus an optional deployment
+  marker on replica descriptors. Old replica databases remain retained.
+- Vinext 2.0 reduces generation to the sync route and `sync/generated.ts`, which
+  exports only the typed `useSyncEngine` hook. Import `createSyncConfig` from
+  `@mintcd/sync-engine-vinext`; logout is available on the hook's returned state.
+  The React hook shares engines across consumers and handles opening, status
+  subscriptions and cleanup. PWA worker/registration entries are virtual build
+  modules, and D1 mappings are composed by the server package.
+- Breaking Vinext migration: replace `client.generated` imports with
+  `useSyncEngine` from `generated`, import `createSyncConfig` from the package,
+  and use the hook's returned `logoutSync`. Update the preserved server hook to
+  export `createPolicy(model)` using the route's type-only `SyncModel` export.
+  Regeneration removes unchanged obsolete generated modules; application-owned
+  authentication hooks and SQL migrations remain preserved.
+
 ## 2.2.0 — 2026-10-18
 
 - Added `defineCrudModel`, runtime field validation, typed CRUD intents and

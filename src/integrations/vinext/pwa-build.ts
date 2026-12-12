@@ -25,28 +25,33 @@ interface BuildPwaOptions {
   readonly config: VinextGeneratorConfig;
   readonly register: "auto" | "manual";
   readonly clientFiles: readonly BuildFile[];
+  readonly sources?: { readonly worker: string; readonly registration: string };
 }
 
 const buildToken = "__SYNC_ENGINE_PWA_BUILD_ID__";
 const cacheModule = "virtual:sync-engine-pwa-cache";
 const offlineModule = "virtual:sync-engine-pwa-offline";
+const registrationEntry = "virtual:sync-engine-pwa-registration-entry.ts";
+const workerEntry = "virtual:sync-engine-pwa-worker-entry.ts";
 const nodeBuiltins = new Set(builtinModules.map(name => name.replace(/^node:/, "")));
 
 /** Build only explicitly reachable browser/worker graphs; never glob the SSR output. */
-export async function buildVinextPwa({ vite, config, register, clientFiles }: BuildPwaOptions): Promise<ReadonlyMap<string, Uint8Array>> {
+export async function buildVinextPwa({ vite, config, register, clientFiles, sources }: BuildPwaOptions): Promise<ReadonlyMap<string, Uint8Array>> {
   const pwa = config.pwa!;
   const { build } = await import("vite");
   const prefix = `sync-engine-pwa/${pwa.appId}`;
   const metadataPrefix = `.sync-engine-pwa/${pwa.appId}`;
-  const plan = planVinextGeneration(config);
-  for (const generatedPath of ["sync/worker.generated.ts", "sync/register.generated.ts"]) {
-    const expected = plan.files.find(file => file.path === generatedPath)!.content;
-    let actual: string;
-    try { actual = await readFile(resolve(vite.root, generatedPath), "utf8"); }
-    catch { throw new TypeError(`Missing ${generatedPath}. Run sync-engine generate vinext before building.`); }
-    if (actual !== expected) throw new TypeError(`${generatedPath} differs from the generation plan. Run sync-engine generate vinext --check.`);
+  if (!sources) {
+    const plan = planVinextGeneration(config);
+    for (const generatedPath of ["sync/worker.generated.ts", "sync/register.generated.ts"]) {
+      const expected = plan.files.find(file => file.path === generatedPath)!.content;
+      let actual: string;
+      try { actual = await readFile(resolve(vite.root, generatedPath), "utf8"); }
+      catch { throw new TypeError(`Missing ${generatedPath}. Run sync-engine generate vinext before building.`); }
+      if (actual !== expected) throw new TypeError(`${generatedPath} differs from the generation plan. Run sync-engine generate vinext --check.`);
+    }
+    await assertSource(vite.root, pwa.workerModule);
   }
-  await assertSource(vite.root, pwa.workerModule);
   await assertSource(vite.root, pwa.offlineEntry);
   const outputs = new Map<string, Uint8Array>();
   const publicRoot = vite.publicDir;
@@ -84,12 +89,14 @@ export async function buildVinextPwa({ vite, config, register, clientFiles }: Bu
       enforce: "pre",
       resolveId(id) {
         if (id === offlineModule) return `\0${offlineModule}`;
+        if (sources && id === registrationEntry) return `\0${registrationEntry}`;
         // The app's entry is an executable program, even when its package has sideEffects:false.
         if (id === offlineEntry) return { id, moduleSideEffects: true };
       },
       load(id) {
+        if (sources && id === `\0${registrationEntry}`) return sources.registration;
         if (id !== `\0${offlineModule}`) return;
-        const registration = register === "auto" ? registrationSource(resolve(vite.root, "sync/register.generated.ts")) : "";
+        const registration = register === "auto" ? registrationSource(sources ? registrationEntry : resolve(vite.root, "sync/register.generated.ts")) : "";
         return `${registration}\nimport ${JSON.stringify(offlineEntry)};\n`;
       },
     }],
@@ -129,11 +136,16 @@ export async function buildVinextPwa({ vite, config, register, clientFiles }: Bu
     ...common,
     plugins: [browserBoundary(), {
       name: "sync-engine:pwa-cache-manifest",
-      resolveId(id) { if (id === cacheModule) return `\0${cacheModule}`; },
-      load(id) { if (id === `\0${cacheModule}`) return `export default ${safeJson(cacheOptions)};`; },
+      resolveId(id) {
+        if (id === cacheModule || sources && id === workerEntry) return `\0${id}`;
+      },
+      load(id) {
+        if (id === `\0${cacheModule}`) return `export default ${safeJson(cacheOptions)};`;
+        if (sources && id === `\0${workerEntry}`) return sources.worker;
+      },
     }],
     build: { ...common.build, cssCodeSplit: false, rolldownOptions: {
-      input: resolve(vite.root, "sync/worker.generated.ts"),
+      input: sources ? workerEntry : resolve(vite.root, "sync/worker.generated.ts"),
       output: { format: "iife", codeSplitting: false, entryFileNames: fromBase(pwa.workerPath!, vite.base), assetFileNames: `${prefix}/worker-[name]-[hash][extname]` },
     } },
   });

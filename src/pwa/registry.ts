@@ -10,6 +10,8 @@ export interface PwaReplicaDescriptor {
   readonly clientId: string;
   readonly contractVersion: string;
   readonly modelKey: string;
+  /** Build/deployment marker; omitted by callers that do not rebuild on deployment. */
+  readonly deploymentVersion?: string;
 }
 export interface PwaReplicaRegistration extends PwaReplicaDescriptor {
   readonly enabled: boolean;
@@ -43,6 +45,8 @@ export interface PwaReplicaRegistry {
   listEnabled(): Promise<readonly PwaReplicaRegistration[]>;
   enable(descriptor: PwaReplicaDescriptor, options?: { readonly signal?: AbortSignal }): Promise<PwaReplicaRegistration>;
   acquire(replicaKey: string, options?: { readonly signal?: AbortSignal; readonly timeoutMs?: number }): Promise<PwaReplicaLease>;
+  /** Quiesce owners, prepare a replacement, then publish it; restore the retained registration on failure. */
+  replace(replicaKey: string, prepare: (retained: PwaReplicaRegistration) => PwaReplicaDescriptor | Promise<PwaReplicaDescriptor>, options?: { readonly timeoutMs?: number }): Promise<PwaReplicaRegistration>;
   /** Disable first, then wait for all cooperating leases before optional cleanup. */
   disable(replicaKey: string, options?: { readonly timeoutMs?: number; readonly cleanup?: (descriptor: PwaReplicaRegistration) => void | Promise<void> }): Promise<void>;
   /** Abort lease signals; owners must still drain resources and release their leases. */
@@ -54,13 +58,18 @@ export class PwaRegistryError extends Error {
   constructor(code: PwaRegistryErrorCode, message: string) { super(message); this.name = "PwaRegistryError"; this.code = code; }
 }
 
-const fields = ["replicaKey", "accountId", "databaseName", "streamId", "clientId", "contractVersion", "modelKey"] as const;
+const requiredFields = ["replicaKey", "accountId", "databaseName", "streamId", "clientId", "contractVersion", "modelKey"] as const;
+const fields = [...requiredFields, "deploymentVersion"] as const;
 function descriptor(value: PwaReplicaDescriptor): PwaReplicaDescriptor {
   if (!value || typeof value !== "object" || Object.keys(value).some(key => !fields.includes(key as typeof fields[number]))) {
     throw new SyncError("invalid-input", "Expected only public replica descriptor fields.");
   }
-  const result = {} as Record<typeof fields[number], string>;
-  for (const key of fields) { assertIdentifier(value[key], key); result[key] = value[key]; }
+  const result = {} as Record<typeof requiredFields[number], string> & { deploymentVersion?: string };
+  for (const key of requiredFields) { assertIdentifier(value[key], key); result[key] = value[key]; }
+  if (value.deploymentVersion !== undefined) {
+    if (typeof value.deploymentVersion !== "string" || !/^[A-Za-z0-9_.:/-]{1,128}$/.test(value.deploymentVersion)) throw new SyncError("invalid-input", "Invalid deployment version.");
+    result.deploymentVersion = value.deploymentVersion;
+  }
   return result;
 }
 function record(value: unknown): PwaReplicaRegistration | undefined {
@@ -68,7 +77,7 @@ function record(value: unknown): PwaReplicaRegistration | undefined {
   if (!value || typeof value !== "object") throw new SyncError("corrupt-state", "Invalid PWA bootstrap record.");
   const input = value as PwaReplicaRegistration;
   if (Object.keys(input).some(key => ![...fields, "enabled", "generation"].includes(key))) throw new SyncError("corrupt-state", "Unknown PWA bootstrap fields.");
-  const data = descriptor(Object.fromEntries(fields.map(key => [key, input[key]])) as unknown as PwaReplicaDescriptor);
+  const data = descriptor(Object.fromEntries(fields.filter(key => input[key] !== undefined).map(key => [key, input[key]])) as unknown as PwaReplicaDescriptor);
   assertSequence(input.generation, "bootstrap generation", 1);
   if (typeof input.enabled !== "boolean") throw new SyncError("corrupt-state", "Invalid PWA bootstrap enablement.");
   return { ...data, generation: input.generation, enabled: input.enabled };
@@ -253,6 +262,54 @@ export async function openPwaReplicaRegistry(options: OpenPwaReplicaRegistryOpti
       }));
       void lock.catch(error => { waiting.clear(); rejectReady(waiting.signal.aborted ? waiting.signal.reason : error); });
       return ready;
+    },
+    async replace(key, prepare, configuration = {}) {
+      assertOpen(); assertIdentifier(key, "replica key");
+      if (typeof prepare !== "function") throw new TypeError("Replacement preparation is required.");
+      const manager = requireLocks();
+      let retained: PwaReplicaRegistration | undefined;
+      let disabled: PwaReplicaRegistration | undefined;
+      // Validate the wait budget before changing durable enablement.
+      const waiting = waitOptions(undefined, configuration.timeoutMs ?? 30_000, lifetime.signal);
+      try {
+        disabled = await change(key, current => {
+          if (!current) throw new PwaRegistryError("disabled", "PWA replica bootstrap is missing.");
+          retained = current;
+          const generation = current.generation + 1;
+          assertSequence(generation, "bootstrap generation", 1);
+          return { ...current, enabled: false, generation };
+        });
+        notify(key);
+        return await manager.request(lockName(key), { mode: "exclusive", signal: waiting.signal }, async () => {
+          waiting.clear();
+          const current = await get(key);
+          assertOpen();
+          if (!current || current.enabled || current.generation !== disabled!.generation) throw new PwaRegistryError("stale-generation", "PWA replica changed while preparing replacement.");
+          const data = descriptor(await prepare(Object.freeze({ ...retained! })));
+          if (data.replicaKey !== key) throw new TypeError("A replacement must keep the same replica key.");
+          const next = await change(key, value => {
+            if (!value || value.enabled || value.generation !== disabled!.generation) throw new PwaRegistryError("stale-generation", "PWA replica changed before replacement was published.");
+            const generation = value.generation + 1;
+            assertSequence(generation, "bootstrap generation", 1);
+            return { ...data, enabled: true, generation };
+          });
+          notify(key);
+          return next!;
+        });
+      } catch (error) {
+        // Retain the database/identity, including all pending work. A failed
+        // snapshot never leaves an empty replacement registered as current.
+        if (disabled && !closed) {
+          await change(key, current => {
+            if (!current || current.enabled || current.generation !== disabled!.generation) return current;
+            const generation = current.generation + 1;
+            assertSequence(generation, "bootstrap generation", 1);
+            return { ...retained!, generation };
+          });
+          notify(key);
+        }
+        throw waiting.signal.aborted ? waiting.signal.reason : error;
+      } finally { waiting.clear(); }
     },
     async disable(key, configuration = {}) {
       assertOpen(); assertIdentifier(key, "replica key");

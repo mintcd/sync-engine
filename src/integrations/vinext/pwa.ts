@@ -10,10 +10,13 @@ export interface SyncEnginePwaOptions {
   /** A strict JSON path relative to Vite's root, or the already-authored configuration. */
   readonly config: string | VinextGeneratorConfig;
   readonly register?: "auto" | "manual";
+  /** Trusted integration-generated entries. Omit to use the legacy on-disk entries. */
+  readonly sources?: { readonly worker: string; readonly registration: string };
 }
 
 const automaticRegistration = "virtual:sync-engine-pwa-register";
 const resolvedAutomaticRegistration = `\0${automaticRegistration}`;
+const registrationEntry = "virtual:sync-engine-pwa-registration-entry.ts";
 
 /** Opt-in build integration. Importing or constructing the plugin does not register a worker. */
 export function syncEnginePwa(options: SyncEnginePwaOptions): Plugin {
@@ -52,10 +55,12 @@ export function syncEnginePwa(options: SyncEnginePwaOptions): Plugin {
     },
     resolveId(id) {
       if (id === automaticRegistration) return resolvedAutomaticRegistration;
+      if (options.sources && id === registrationEntry) return `\0${registrationEntry}`;
     },
     load(id) {
+      if (options.sources && id === `\0${registrationEntry}`) return options.sources.registration;
       if (id !== resolvedAutomaticRegistration) return;
-      return registrationSource(resolve(vite.root, "sync/register.generated.ts"), vite.command === "build");
+      return registrationSource(options.sources ? registrationEntry : resolve(vite.root, "sync/register.generated.ts"), vite.command === "build");
     },
     transform(code, id) {
       // Vinext bypasses transformIndexHtml for its framework browser bootstrap.
@@ -72,7 +77,7 @@ export function syncEnginePwa(options: SyncEnginePwaOptions): Plugin {
         if (this.environment.name !== "client" || vite.command !== "build" || built) return;
         if (options.register !== "manual" && !injected) throw new TypeError("The Vinext browser entry was not recognized. Use register: manual or a supported Vinext version.");
         built = true;
-        const files = await buildVinextPwa({ vite, config, register: options.register ?? "auto", clientFiles: Object.values(bundle) });
+        const files = await buildVinextPwa({ vite, config, register: options.register ?? "auto", clientFiles: Object.values(bundle), ...(options.sources ? { sources: options.sources } : {}) });
         for (const [fileName, source] of files) {
           if (bundle[fileName] !== undefined) throw new TypeError(`PWA output ${fileName} conflicts with an existing client bundle output.`);
           // Vinext derives its production asset allowlist from the client bundle.

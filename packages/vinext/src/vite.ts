@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { syncEnginePwa } from "@mintcd/sync-engine/integrations/vinext/pwa";
 import { legacyConfig } from "./config.js";
 import { generateSyncVinext, loadSyncVinextConfigWithDependencies } from "./node.js";
+import { vinextPwaSources } from "./sources.js";
 
 /** Configure before vinext(). Generation runs before Vinext discovers routes. */
 export function syncEngineVinext(options: { readonly config?: string; readonly root?: string } = {}): Plugin[] {
@@ -19,7 +20,7 @@ export function syncEngineVinext(options: { readonly config?: string; readonly r
       pwa = undefined;
       const result = await generateSyncVinext({ root, config: input });
       if (!result.ok) throw new Error(`Sync generation conflicts: ${result.files.filter(file => file.status === "conflict").map(file => file.path).join(", ")}`);
-      if (input.pwa) pwa = syncEnginePwa({ config: legacyConfig(input) });
+      if (input.pwa) pwa = syncEnginePwa({ config: legacyConfig(input), sources: vinextPwaSources(input) });
     },
     configureServer(server) {
       server.watcher.add(watched);

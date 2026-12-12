@@ -2,12 +2,14 @@
 
 `@mintcd/sync-engine-vinext` composes the portable engine for a Vinext application
 using IndexedDB locally and a D1-backed authority on the server. A logical schema
-and Wrangler configuration generate the model, typed client factory, endpoint,
-D1 mapping and optional PWA wiring.
+and Wrangler configuration generate the sync route and one typed hook module.
+Package helpers compose the model, D1 authority and optional PWA wiring.
 
-API versions: core 2.2.0 and Vinext package 1.0.0. See
+API versions: core 2.3.0 and Vinext package 2.0.0. See
 [requirements](requirements/vinext-package.md)
 and [ADR-0008](adr/0008-vinext-package-and-schema-driven-client.md).
+Deployment-triggered rebuilds are defined by [V13-V18](requirements/vinext-package.md)
+and [ADR-0010](adr/0010-deployment-replica-rebootstrap.md).
 
 ## Install and platform setup
 
@@ -79,7 +81,7 @@ export default defineSyncConfig({
 
 `defineSyncConfig` validates the object and preserves literal collection, field
 and index names, including IDE suggestions for keys and index field tuples.
-The generated model and client retain those types without handwritten generic
+The generated client retains those types without handwritten generic
 arguments. Trusted local helper modules may be imported from the TS config.
 
 The same object is supported in `sync-engine.config.json` as JSON/JSONC, without
@@ -147,18 +149,10 @@ separate schema-evolution migration instead of rewriting applied SQL.
 
 | File | Imports and responsibility |
 | --- | --- |
-| `sync/model.generated.ts` | Core `defineCrudModel`; literal definition and shared model |
-| `sync/runtime.generated.ts` | Public app ID, endpoint, contract and replica keys |
-| `sync/endpoint.generated.ts` | Public endpoint compatibility configuration |
-| `sync/client.generated.ts` | Package `/client`, model and runtime; exports typed `createSyncEngine`, `logoutSync` and `Engine` |
-| `sync/d1.generated.ts` | Server-only collection mappings and table prefix |
-| `sync/server.generated.ts` | `cloudflare:workers`, package `/server`, mappings/model and application hooks |
-| `app/api/sync/route.ts` | Delegates POST to the generated handler; path follows app/endpoint configuration |
+| `sync/generated.ts` | Exports only the typed `useSyncEngine` hook; embeds the public schema/runtime values |
+| `app/api/sync/route.ts` | POST sync/snapshot and optional GET snapshot handlers, literal model and package server composition; path follows app/endpoint configuration |
 | `sync/server.ts` | Application-owned identity/authorization and policy hooks, created once |
 | `migrations/0001_sync_notes.sql` | Application-owned initial SQL migration; actual name follows app ID |
-| `sync/worker-options.generated.ts` | PWA only: package `/worker`, model and runtime |
-| `sync/worker.generated.ts` | PWA only: core worker host/cache and generated worker options |
-| `sync/register.generated.ts` | PWA only: registration called by the production Vite integration |
 
 Generated sources use the existing ownership marker and manifest. Modified
 generated files cause a conflict before any partial update. Server hooks and
@@ -166,9 +160,13 @@ migrations become application-owned immediately and are never overwritten or
 deleted by regeneration. The same executor supplies lock, journal, rollback and
 safe-path protections as the [core generator](vinext-generation.md).
 
-The page and worker import one model. Their common package session helper opens
-the same IndexedDB replica and transport, acquires the durable registry lease,
-and drains native writes before releasing it. Server hooks and D1 mappings are
+Optional PWA worker and registration entries are virtual build modules; they do
+not add generated source files. The ownership manifest remains internal.
+
+Client, route and worker embed the same validated schema without importing the
+authored build configuration. A common package session helper opens the same
+IndexedDB replica and transport for the page and worker, acquires the durable
+registry lease, and drains native writes before releasing it. Server hooks and D1 mappings are
 absent from the browser and service-worker import graph.
 
 ## Authenticate and customize authority decisions
@@ -181,7 +179,7 @@ application's existing session system. For the schema above, an example is:
 import { SyncHttpError } from "@mintcd/sync-engine/transport/http-server";
 import type { ResolvedSyncContext, SyncRequestScope } from "@mintcd/sync-engine/transport/http-server";
 import { createCrudPolicy } from "@mintcd/sync-engine/records";
-import { model } from "./model.generated";
+import type { SyncModel } from "../app/api/sync/route";
 import { authenticateSession } from "../auth/server"; // Application-owned.
 
 type Context = { readonly accountId: string };
@@ -201,7 +199,9 @@ export async function resolveContext(
   return { streamId: scope.streamId, context: { accountId: session.accountId } };
 }
 
-export const policy = createCrudPolicy(model);
+export function createPolicy(model: SyncModel) {
+  return createCrudPolicy(model);
+}
 ```
 
 The browser's `accountId` only selects local state. The server establishes its
@@ -212,25 +212,28 @@ queued work and reports an access failure until a later authorized sync.
 The default CRUD policy rejects duplicate inserts and updates to missing rows,
 and merges field patches against the current confirmed record. Different-field
 changes survive; same-field changes follow authority order. To normalize the
-canonical title in this example, replace its policy export with:
+canonical title in this example, replace its `createPolicy` export with:
 
 ```ts
-const decide = createCrudPolicy(model);
-export const policy: typeof decide = (view, proposal, context) => {
-  const result = decide(view, proposal, context);
-  if (result.status !== "accepted" || result.operation.type !== "put") return result;
-  const title = result.operation.row.title.trim();
-  if (!title) {
-    return { status: "rejected", reason: { code: "invalid-title", message: "A title is required." } };
-  }
-  return {
-    ...result,
-    operation: {
-      ...result.operation,
-      row: { ...result.operation.row, title },
-    },
+export function createPolicy(model: SyncModel) {
+  const decide = createCrudPolicy(model);
+  const policy: typeof decide = (view, proposal, context) => {
+    const result = decide(view, proposal, context);
+    if (result.status !== "accepted" || result.operation.type !== "put") return result;
+    const title = result.operation.row.title.trim();
+    if (!title) {
+      return { status: "rejected", reason: { code: "invalid-title", message: "A title is required." } };
+    }
+    return {
+      ...result,
+      operation: {
+        ...result.operation,
+        row: { ...result.operation.row, title },
+      },
+    };
   };
-};
+  return policy;
+}
 ```
 
 The authority validates and commits that result to D1. The client reconciles its
@@ -242,17 +245,46 @@ authorization.
 
 ## Use the typed client
 
-Create the engine in browser code after authentication:
+Client Components import `createSyncConfig` from the package and `useSyncEngine`
+from the generated module. Create a stable configuration after the application
+has authenticated the account:
 
-```ts
-import { createSyncEngine } from "./sync/client.generated";
+```tsx
+"use client";
+import { createSyncConfig } from "@mintcd/sync-engine-vinext";
+import { useSyncEngine } from "./sync/generated";
 
-const engine = await createSyncEngine({
-  accountId: "alice",
-  streamId: "alice/notes",
-  initialize: true,
+// Example for an already authenticated account; initialize only at bootstrap.
+const config = createSyncConfig({
+  accountId: "alice", streamId: "alice/notes", initialize: true,
 });
 
+export function Notes() {
+  const { engine, error, logoutSync } = useSyncEngine(config);
+  if (error) return <p>{String(error)}</p>;
+  if (!engine) return <p>Opening local notes...</p>;
+  return <>
+    <button onClick={() => void engine.sync()}>Sync notes</button>
+    <button onClick={() => void logoutSync()}>Disconnect sync</button>
+  </>;
+}
+```
+
+`createSyncConfig` validates runtime client options such as account, stream and
+bootstrap settings. The generated hook supplies the schema inference for the
+engine's collections, fields, queries and mutations. `defineSyncConfig` from
+`/config` describes the authored build configuration.
+
+The hook opens the engine after hydration, subscribes to its status and shares
+one engine between consumers of the same hook and configuration. It returns
+`{ engine, status, error, phase, logoutSync }` and closes the engine after the
+last consumer leaves. Pass `null` while no authenticated configuration is
+available. Keep configurations stable with a module constant or `useMemo` for account-dependent
+values; do not create a new one on every render.
+
+Once the hook has returned an engine, UI handlers use its typed collection API:
+
+```ts
 await engine.from("notes").insert({
   id: "note-1", title: "Draft", folderId: "inbox", archived: false, color: null,
 });
@@ -270,14 +302,10 @@ if (page.nextCursor) {
 
 await engine.sync();
 const status = await engine.status();
-const unsubscribe = engine.subscribe(snapshot => renderSyncState(snapshot));
-// Later:
-unsubscribe();
-await engine.close();
 ```
 
-`renderSyncState` is application UI code. Table names, fields, predicate values,
-CRUD inputs and selected result fields retain IDE inference. Primary-key tuples
+The hook subscribes to engine status and handles cleanup. Table names, fields,
+predicate values, CRUD inputs and selected result fields retain IDE inference. Primary-key tuples
 are inferred for CRUD mutations; primary keys cannot be patched. Builders are
 immutable. `.get(key)` reads a local row and `.delete(key)` enqueues deletion.
 
@@ -299,14 +327,17 @@ defaults to enabled. Set `autoSync: false` to control explicit runs; pass
 Use `initialize: true` after a trusted application sign-in/bootstrap. Ordinary
 page and offline recovery should omit it. Existing replicas retain their client
 identity; missing storage fails explicitly rather than resetting sequence state.
+The hook's `logoutSync(options?: { deleteData?: boolean })` acts on its configured
+replica.
+After awaiting logout, create a fresh configuration to sign in again, even for
+the same account; previously observed configurations remain revoked.
 
 ```ts
-import { createSyncEngine, logoutSync } from "./sync/client.generated";
-
+// In a component event handler, use logoutSync returned by useSyncEngine.
 await logoutSync(); // Disable, drain active sessions and retain local data.
 
-// After signing back into the same account/stream:
-const resumed = await createSyncEngine({
+// After signing back into the same account/stream, pass this config to the hook:
+const resumed = createSyncConfig({
   accountId: "alice", streamId: "alice/notes", initialize: true,
 });
 // The retained identity, pending edits and resolutions are reused.
@@ -316,19 +347,116 @@ To intentionally remove local data:
 
 ```ts
 await logoutSync({ deleteData: true });
-// After authenticating again, explicitly acknowledge the new replica:
-const fresh = await createSyncEngine({
+// After authenticating again, pass a fresh replica configuration to the hook:
+const fresh = createSyncConfig({
   accountId: "alice", streamId: "alice/notes", initialize: true, freshStart: true,
 });
 ```
 
 `freshStart` selects a new identity and store; use it only after deciding to
 discard or replace retained state. It does not recover pending edits from the
-old store. Account/stream switching first requires logout. Each configured
+old store. Account/stream switching first requires logout. If the retained slot still has
+pending or accepted-awaiting edits, switching also blocks so its outbox remains
+reachable. Sign back into the previous account/stream to finish syncing and then
+switch, or authorize an explicit fresh start. Each configured
 replica key represents one active account/stream slot; this is not an account
 catalog. Generated sessions require IndexedDB and Web Locks even without PWA
 configuration. Applications needing another lifecycle can compose the portable
 core directly.
+
+## Rebuild the local replica after every app deployment
+
+Supply `deploymentVersion` in the runtime client configuration. Your build or
+release pipeline must create one unique value for each deployed app asset set,
+and keep that value identical across every page in that deployment. Repeated
+page loads must reuse it; generating a value in a component render would trigger
+an unnecessary rebuild every time.
+
+```ts
+declare const __SYNC_DEPLOYMENT_VERSION__: string; // Injected once by the app build.
+const config = createSyncConfig({
+  accountId: "alice", streamId: "alice/notes", initialize: true,
+  deploymentVersion: __SYNC_DEPLOYMENT_VERSION__,
+});
+```
+
+A version is 1-128 characters from letters, digits, `_`, `.`, `:`, `/` and `-`.
+It is public build metadata, never a credential or authorization claim. A fixed
+`deploymentVersion` in `defineSyncConfig`/the runtime config is an optional
+fallback; the runtime client option takes precedence. Supplying it through
+`createSyncConfig` keeps source generation and `generate --check` deterministic.
+Omitting both options keeps deployment rebuilds disabled; all retained-slot
+replacements still protect pending work, including account switches.
+
+On the first versioned initialization, or when the retained marker differs, the
+page requests `POST /api/sync?bootstrap=1&protocolVersion=1&contractVersion=...&streamId=...`
+with no JSON body. The `bootstrap=1` query parameter selects the snapshot path;
+ordinary incremental POST requests are unchanged. The generated endpoint
+validates the query and invokes the same application `resolveContext` hook
+before obtaining a D1 binding. Same-origin browser POST requests carry `Origin`,
+so authentication, exact stream authorization and the existing Origin/CSRF policy
+apply to snapshots too. Snapshot requests and successful/error responses use
+`no-store`. Explicit callers can also request a GET snapshot through the same
+resolver; their application must account for GET origin handling.
+
+The server exports confirmed materialized rows and their canonical watermark at
+one consistent D1 revision. It retries concurrent revision conflicts. The core
+snapshot codec binds stream, contract, schema identity, row count and checksum;
+see the [bootstrap API](records-api.md#materialized-authority-bootstrap).
+Default export/import bounds are 10,000 rows and 8 MiB; the page additionally
+caps response bytes at 8 MiB and its fetch at 30 seconds. Custom server
+composition can set lower `bootstrapLimits` on `createVinextSyncHandler`.
+
+The page creates a separate candidate database with a fresh client identity,
+validates and installs the complete snapshot, then coordinates replacement of
+the existing registry slot. Existing page/worker owners are invalidated and
+must close/drain their databases before the final pending-work check. Pending
+or accepted-but-not-yet-applied local edits block every retained-slot replacement,
+including account/stream switches after logout, with an explicit error. The old database, client identity and queue remain retained; sign into their
+previous account/stream and app version, finish syncing, and retry. The barrier inspects only the old adapter metadata without opening it through
+the new schema. A settled old schema can therefore be replaced by a validated
+new-schema snapshot after the server's separately managed migration. Automatic
+pending-edit translation across schema changes is not supplied. This runtime
+capability does not relax generation's initial-migration guard or automate schema
+evolution. An explicit `freshStart`
+continues to mean intentional discard of retained work and should be reserved
+for a separately authorized reset.
+
+Only successful preparation publishes the new descriptor. Offline/auth/invalid
+snapshots never change the active descriptor; a failed pending-work or lease
+barrier restores its retained descriptor. A process interruption while owners
+are quiescing can leave the old descriptor disabled; a later trusted
+`initialize: true` retries against the retained database. Old replica databases
+are retained after successful replacement; automatic historical-store cleanup
+is not implemented.
+
+The new replica starts at the snapshot's actual sequence and then pulls only
+later canonical operations through ordinary POST sync. The same deployment
+resumes its existing local identity and works offline without another snapshot.
+Keep `appId`, D1 table mappings, contract/schema versions and server history
+stable across ordinary deployments. A deployment marker changes only the local
+replica selection; it does not create another D1 namespace, migrate legacy data,
+change schemas or reset server history. A service worker may open an already
+enabled compatible replica; deployment bootstrap itself is initiated by the
+page after authentication.
+
+## Migrate existing generated imports
+
+Regenerate, then replace `sync/client.generated` imports with `sync/generated`.
+Import `createSyncConfig` from `@mintcd/sync-engine-vinext` and only
+`useSyncEngine` from `sync/generated`; the generated module has no other exports.
+Use the hook's returned `logoutSync` method for account cleanup. A browser-only
+offline entry can mount components using the same hook with React DOM.
+Regeneration removes unchanged obsolete generated modules through the existing
+ownership checks; edited generated files require conflict resolution.
+
+The application-owned `sync/server.ts` is preserved. Remove its runtime import
+of `model.generated` and change `export const policy = ...` into
+`export function createPolicy(model: SyncModel) { ... }`, as shown above. Import
+`SyncModel` only as a type from the generated route, adjusting the path for a
+custom `appDirectory` or endpoint. The route also exports the `Schema` type.
+PWA worker and registration entries are virtual build modules and do not need
+application imports.
 
 ## Enable the PWA
 
@@ -358,7 +486,16 @@ Add this `pwa` property to the sync configuration:
 
 Create real icons under `public/icons` and a browser-only `offline/entry.tsx`
 that mounts the application's local UI. It can reuse Client Components and
-the generated engine; it must not require SSR/RSC responses or server actions
+the generated hook:
+
+```tsx
+import { createRoot } from "react-dom/client";
+import { Notes } from "../components/Notes";
+
+createRoot(document.getElementById("root")!).render(<Notes />);
+```
+
+The offline UI must not require SSR/RSC responses or server actions
 for an offline cold launch. The application supplies its account-selection UI
 and durable account/bootstrap information. PWA entries do not need a separate
 handwritten worker model or replica/session factory.
@@ -443,7 +580,8 @@ Authority-only sequence-zero rows are not a substitute for that delivery path.
 
 | Export | Intended environment |
 | --- | --- |
-| `@mintcd/sync-engine-vinext` and `/client` | Browser engine factory and local lifecycle |
+| `@mintcd/sync-engine-vinext` and `/client` | Browser configuration, engine factory and local lifecycle; no React import |
+| `/react` | Shared React engine lifecycle and status subscription |
 | `/worker` | Service-worker session/options composition |
 | `/server` | D1 authority and HTTP composition |
 | `/discovery` | Explicit metadata discovery through a caller-owned query port |
@@ -451,9 +589,12 @@ Authority-only sequence-zero rows are not a substitute for that delivery path.
 | `/node` | File generation, configured discovery and Wrangler type generation |
 | `/vite` | Vinext generation and optional PWA build integration |
 
-Prefer importing the generated client factory in applications: its literal
-model is what supplies complete IDE inference without handwritten generic
-arguments.
+Import `createSyncConfig` from the package and `useSyncEngine` from the generated
+module. The hook's literal schema supplies complete IDE inference without
+handwritten generic arguments. Custom browser composition can use
+`createVinextSyncEngine(model, runtime, options)` and
+`logoutVinextSync(runtime, options)` from `/client` with an application-owned
+model and runtime.
 
 ## Local verification evidence
 
@@ -462,14 +603,17 @@ tests, safe generation and environment selection, native workerd/D1 execution
 of the generated route and server composition, authority transformations,
 concurrent field merges, rejection recovery and fresh-client canonical pull.
 
-`npm run check` passes 574 tests and strict browser, WebWorker and Workers type
-consumers. Native checks pass 9 IndexedDB cases, 15 existing Vinext cases,
-16 PWA cases and 7 dedicated-package cases in Chromium 155.0.8059.80. The
-dedicated cases load the typed TS config and cover generated worker-owned CRUD, indexed projection, cold
-offline launches, retained edits, reconnection and account isolation. Run
+`npm run check` passes 599 tests and strict browser, WebWorker and Workers type
+consumers. Production browser checks pass 16 PWA cases and 11 dedicated-package
+cases in Chromium 155.0.8059.80. The dedicated cases load the typed TS config and
+cover generated worker-owned CRUD, indexed projection, cold offline launches,
+retained edits, reconnection, account isolation, shared React hook lifecycle and
+authenticated deployment bootstrap with offline recovery. Run
 `npm run test:vinext-package` for that production fixture. Clean tarball consumers
-also verify all public imports, declaration/source maps and browser dependency
-boundaries. These counts describe local evidence, not cross-browser guarantees.
+from earlier verification also checked public imports, declaration/source maps
+and browser dependency boundaries. Earlier native fixture runs covered 9
+IndexedDB cases and 15 existing Vinext cases, both also passing for this release. These counts describe local
+evidence, not cross-browser guarantees.
 
 An isolated local project also exercised the actual installed Wrangler CLI
 (4.151.1): discovery produced a metadata draft without changing the source row,
@@ -477,3 +621,11 @@ An isolated local project also exercised the actual installed Wrangler CLI
 and client compiled against those declarations. No remote D1 database was
 contacted for these checks. These checks verify the local package artifacts;
 a deployed Cloudflare application requires separate validation.
+
+
+Deployment-bootstrap regression coverage additionally exercises repeated distinct
+deployments, same-deployment identity reuse, offline/401/truncated/wrong-stream/
+oversized snapshots, pending-edit retention, cross-context lease invalidation,
+failed/invalid registry replacement and native D1 snapshot authentication/stream/Origin
+checks. These local checks do not establish physical-device or remote deployment
+behavior.

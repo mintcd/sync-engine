@@ -17,6 +17,8 @@ interface ReplicaMeta {
   readonly contractVersion: string;
   readonly schemaVersion: string;
   readonly schemaIdentity: string;
+  /** History before this materialized checkpoint is intentionally absent. */
+  readonly bootstrapSequence?: number;
   nextClientSequence: number;
   confirmedSequence: number;
   headSequence: number;
@@ -100,6 +102,8 @@ export async function openRecordReplica<Schema extends RecordSchema, Intent, Ope
     }
     assertSequence(meta.nextClientSequence, "nextClientSequence", 1);
     for (const field of ["confirmedSequence", "headSequence", "pendingCount", "acceptedAwaitingCount", "resolutionCount"] as const) assertSequence(meta[field], field);
+    assertSequence(meta.bootstrapSequence ?? 0, "bootstrapSequence");
+    if ((meta.bootstrapSequence ?? 0) > meta.confirmedSequence) throw new SyncError("corrupt-state", "Bootstrap checkpoint exceeds the confirmed cursor.");
     if (meta.headSequence < meta.confirmedSequence) throw new SyncError("corrupt-state", "Observed head precedes the confirmed cursor.");
     return meta;
   };
@@ -235,6 +239,7 @@ export async function openRecordReplica<Schema extends RecordSchema, Intent, Ope
       const commit = await database.transaction("readwrite", async tx => {
         assertOpen();
         const meta = await loadMeta(tx);
+        if (incoming.requestedBaseSequence < (meta.bootstrapSequence ?? 0)) throw new SyncError("invalid-cursor", "A canonical page cannot precede the installed bootstrap checkpoint.");
         if (incoming.requestedBaseSequence > meta.confirmedSequence) throw new SyncError("invalid-cursor", "A canonical page cannot skip the replica's confirmed prefix.");
         const outboxCount = meta.pendingCount + meta.acceptedAwaitingCount;
         assertSequence(outboxCount + 1, "outbox scan limit", 1);

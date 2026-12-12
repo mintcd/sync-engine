@@ -13,6 +13,13 @@ incremental replica/authority coordination, an indexed memory backend and native
 IndexedDB and D1 storage. The [vinext generator](vinext-generation.md) completes
 the first client-to-authority path with thin route files and explicit ownership.
 
+Materialized authority bootstrap is implemented in core 2.3.0.
+A fresh replica can install a consistent current-record checkpoint at its real
+canonical watermark, then continue incremental synchronization. See the
+[bootstrap API](records-api.md#materialized-authority-bootstrap),
+[requirements](requirements/bootstrap.md) and
+[ADR-0009](adr/0009-materialized-authority-bootstrap.md).
+
 The **offline-first PWA** milestone is implemented in core 2.2,
 including Vinext app-shell/manifest/build integration and service-worker
 synchronization with foreground fallback. See the [PWA setup/API](pwa-api.md),
@@ -20,12 +27,18 @@ synchronization with foreground fallback. See the [PWA setup/API](pwa-api.md),
 [ADR-0007](adr/0007-offline-first-pwa-and-worker-execution.md), and
 [stage 5](implementation-plan.md#5-offline-first-pwa-implemented).
 
-The dedicated `@mintcd/sync-engine-vinext` 1.0 package and core 2.2 schema-driven
+The dedicated `@mintcd/sync-engine-vinext` 2.0 package and core 2.3 schema-driven
 typed client are implemented. See the [Vinext package requirements](requirements/vinext-package.md)
 and [ADR-0008](adr/0008-vinext-package-and-schema-driven-client.md), with the
 [setup and API guide](vinext-package.md). Explicit D1 discovery produces a draft
 for review; existing-data adoption remains proposed. Normal generation uses the
 reviewed declarative contract.
+
+Applications can opt into rebuilding their local replica after every deployment
+with a runtime deployment marker and an authenticated materialized D1 snapshot.
+See the [deployment setup](vinext-package.md#rebuild-the-local-replica-after-every-app-deployment),
+[V13-V18](requirements/vinext-package.md) and
+[ADR-0010](adr/0010-deployment-replica-rebootstrap.md).
 
 Read in this order:
 
@@ -46,6 +59,8 @@ Read in this order:
    - [ADR-0006: Safe vinext generation](adr/0006-safe-vinext-generation.md)
    - [ADR-0007: Offline-first PWA and worker execution](adr/0007-offline-first-pwa-and-worker-execution.md)
    - [ADR-0008: Vinext package and schema-driven client](adr/0008-vinext-package-and-schema-driven-client.md)
+   - [ADR-0009: Materialized authority bootstrap](adr/0009-materialized-authority-bootstrap.md)
+   - [ADR-0010: Rebuild local replicas for each app deployment](adr/0010-deployment-replica-rebootstrap.md)
 
 Requirements describe **what must hold**. The architecture describes **how the
 parts fit**. ADRs preserve **why a consequential choice was made**, including

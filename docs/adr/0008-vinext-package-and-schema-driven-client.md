@@ -2,11 +2,13 @@
 
 Status: Accepted
 
-Date: 2026-10-16
+Date: 2026-10-16. Updated: 2026-10-18.
 
-Delivery status: implemented in core 2.2.0 and `@mintcd/sync-engine-vinext` 1.0.0.
-Explicit D1 schema discovery is included; existing-data adoption remains
-proposed. See the [setup and API guide](../vinext-package.md).
+Delivery status: the original schema-driven API was implemented in core 2.2.0 and
+`@mintcd/sync-engine-vinext` 1.0.0. The generated hook API described here is
+implemented in Vinext 2.0.0 with core 2.3.0. Explicit D1 schema discovery is
+included; existing-data adoption remains proposed. See the
+[setup and API guide](../vinext-package.md).
 
 Requirements: [V01-V12](../requirements/vinext-package.md). Extends
 [ADR-0003](0003-runtime-factories-and-vinext-generation.md),
@@ -63,7 +65,7 @@ schema independently of the authored format.
 The generator embeds the validated definition as a TypeScript `as const`
 literal. `defineCrudModel()` derives runtime validation, CRUD intents, previews,
 canonical application and collection metadata from that definition. The
-generated client factory retains this literal type through its return value;
+generated hook retains this literal type through its returned engine;
 it must not widen collection names, fields or selected results to generic
 string-keyed records.
 
@@ -83,15 +85,26 @@ The generated source set includes:
 
 | Output | Responsibility |
 | --- | --- |
-| `sync/model.generated.ts` | Literal logical definition and shared CRUD model |
-| `sync/runtime.generated.ts` and `sync/endpoint.generated.ts` | Allowlisted public runtime/endpoint configuration |
-| `sync/client.generated.ts` | Application-specialized `createSyncEngine()` and logout helper |
-| `sync/d1.generated.ts` | Server-only D1 collection mappings and table prefix |
-| `sync/server.generated.ts` | Binding lookup, HTTP handler and D1 authority composition |
-| App Router `route.ts` | Thin endpoint delegation |
-| `sync/worker-options.generated.ts`, worker and registration sources | Optional PWA session factory, events and registration |
+| `sync/generated.ts` | Literal public schema/runtime and a single named export, typed `useSyncEngine` |
+| App Router `route.ts` | Literal model, binding lookup, HTTP handler and package D1 authority composition |
 | Initial SQL migration | Sync metadata, collection tables and indexes |
 | Application-owned server hook scaffold | Authentication, stream authorization and policy customization |
+
+Keep engine creation, subscriptions and cleanup in the package's `/react`
+helper. The hook accepts a stable generated config or `null`, opens after
+hydration, shares an engine between consumers and closes it after the last
+consumer leaves. It returns `{ engine, status, error, phase, logoutSync }`, with
+logout bound to the configured replica. Browser-only offline entries can mount
+the same components through React DOM. `createSyncConfig` is imported from the
+package root or `/client` without loading React and supplies runtime session
+options. Schema inference belongs to the generated hook. The separate
+`defineSyncConfig` helper continues to describe the authored build-time schema.
+
+Optional worker and registration entries are virtual build modules managed by
+the PWA integration, so enabling PWA does not add generated source files. The
+ownership manifest remains internal. Each execution target derives its model
+from the same validated literal; browser and worker modules never import the
+authored configuration. Runtime D1 mapping belongs to the server package.
 
 The package's common session helper owns IndexedDB opening, stable replica
 identity, registry leases and draining cleanup for page and worker sessions.
@@ -99,14 +112,16 @@ Only an explicit authenticated bootstrap may initialize a replica. Recovery
 opens existing state and reports missing storage rather than silently allocating
 a replacement identity. Account/stream switches require logout first.
 
-The generated server imports `env` from `cloudflare:workers` and composes an
+The generated route imports `env` from `cloudflare:workers` and composes an
 authority backed by the configured D1 binding. A service worker remains a
 client execution host; it does not become the authority. The server policy
 accepts, rejects or transforms intents. The default CRUD policy applies field
 patches to confirmed records, with conflicting same-field changes following
 authority order. Applications can replace or wrap that policy.
 
-The application-owned server hook must authenticate the request, authorize its
+The application-owned server hook exports `createPolicy(model)` and can import
+the route's `SyncModel` and `Schema` types without a runtime route dependency.
+It must authenticate the request, authorize its
 stream and enforce the application's Origin/CSRF requirements. Its initial
 scaffold fails closed until configured. An account identifier provided by a
 browser is not proof of server identity. The generated transport uses same-origin
@@ -162,8 +177,11 @@ sequence-zero rows does not deliver them to otherwise empty replicas.
 ## Consequences
 
 Most CRUD applications author one logical contract, their authentication/policy
-hooks, and their UI. Generated objects share one model across the page, worker
-and authority. Custom domain models and non-Vinext composition remain supported
+hooks, and their UI. The two generated source files expose the application's
+route and typed client without exposing every composition step as a separate
+module. Existing applications update old `client.generated` imports and convert
+their preserved `policy` export into `createPolicy(model)` when regenerating.
+Custom domain models and non-Vinext composition remain supported
 by the portable core.
 
 This milestone does not add automatic schema evolution, schema discovery during

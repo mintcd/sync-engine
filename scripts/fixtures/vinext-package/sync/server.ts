@@ -1,6 +1,6 @@
 import { SyncHttpError } from "@mintcd/sync-engine/transport/http-server";
 import { createCrudPolicy } from "@mintcd/sync-engine/records";
-import { model } from "./model.generated";
+import type { SyncModel } from "../app/api/sync/route";
 
 export function resolveContext(request, scope) {
   const accountId = request.headers.get("cookie")?.split(";").map(value => value.trim()).find(value => value.startsWith("generated-auth="))?.slice("generated-auth=".length);
@@ -8,4 +8,4 @@ export function resolveContext(request, scope) {
   if (!scope.streamId.startsWith(`generated-fixture/${accountId}/`) || request.headers.get("origin") !== new URL(request.url).origin) throw new SyncHttpError(403, "fixture-access-denied", "Fixture stream access denied.");
   return { streamId: scope.streamId, context: { accountId } };
 }
-export const policy = createCrudPolicy(model);
+export const createPolicy = (model: SyncModel) => createCrudPolicy(model);

@@ -317,3 +317,51 @@ test("requireExisting replica recovery never allocates fresh client sequence met
     const reopened = await openRecordReplica({ database, clientId: "device", model: recordModel, requireExisting: true }); await reopened.close();
   } finally { await database.closeAndDrain(); }
 });
+
+
+test("replacement waits for owners to drain and publishes only after preparation succeeds", async t => {
+  const { registry } = await setup(t);
+  const initial = await registry.enable({ ...input, deploymentVersion: "old" });
+  const owner = await registry.acquire("main");
+  let prepared = false;
+  const replacing = registry.replace("main", retained => {
+    prepared = true;
+    assert.deepEqual(retained, initial);
+    return { ...input, databaseName: "new-database", clientId: "new-client", deploymentVersion: "new" };
+  });
+  while ((await registry.get("main"))!.enabled) await new Promise(resolve => setImmediate(resolve));
+  await assert.rejects(owner.assertEnabled());
+  assert.equal(prepared, false);
+  assert.equal((await registry.get("main"))!.databaseName, initial.databaseName);
+  await owner.release();
+  const next = await replacing;
+  assert.equal(next.deploymentVersion, "new"); assert.equal(next.databaseName, "new-database"); assert.equal(next.enabled, true);
+});
+
+test("failed preparation and lease timeout restore the previous descriptor without deleting its data", async t => {
+  const { registry } = await setup(t);
+  const initial = await registry.enable({ ...input, deploymentVersion: "old" });
+  await assert.rejects(registry.replace("main", () => { throw new Error("snapshot failed"); }), /snapshot failed/);
+  let restored = await registry.get("main");
+  assert.equal(restored!.enabled, true); assert.equal(restored!.clientId, initial.clientId); assert.equal(restored!.deploymentVersion, "old");
+  const owner = await registry.acquire("main");
+  let prepared = false;
+  await assert.rejects(registry.replace("main", () => { prepared = true; return input; }, { timeoutMs: 10 }), { code: "timeout" });
+  assert.equal(prepared, false); restored = await registry.get("main");
+  assert.equal(restored!.enabled, true); assert.equal(restored!.databaseName, initial.databaseName);
+  await owner.release();
+});
+
+
+test("invalid replacement wait budgets cannot disable or invalidate the retained replica", async t => {
+  const { registry } = await setup(t);
+  const before = await registry.enable({ ...input, deploymentVersion: "old" });
+  const owner = await registry.acquire("main");
+  for (const timeoutMs of [0, -1, 300_001, NaN]) {
+    await assert.rejects(registry.replace("main", () => input, { timeoutMs }), { code: "invalid-input" });
+    assert.deepEqual(await registry.get("main"), before);
+    await owner.assertEnabled();
+    assert.equal(owner.signal.aborted, false);
+  }
+  await owner.release();
+});

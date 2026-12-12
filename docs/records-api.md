@@ -27,7 +27,7 @@ remains required. See the [schema example and generated API](vinext-package.md).
 
 | Import | Exports |
 | --- | --- |
-| `@mintcd/sync-engine/records` | `defineRecordSchema`, key/schema helpers, `loadDeclaredRecordView`, `openRecordReplica`, and record types |
+| `@mintcd/sync-engine/records` | `defineRecordSchema`, key/schema helpers, `loadDeclaredRecordView`, `openRecordReplica`, `exportRecordBootstrap`, `installRecordBootstrap`, and record types |
 | `@mintcd/sync-engine/server` | `createRecordSyncAuthority`, alongside the aggregate authority |
 | `@mintcd/sync-engine/adapters/memory` | `createMemoryRecordDatabase`, `createMemoryRecordReplica`, alongside aggregate stores |
 | `@mintcd/sync-engine/adapters/indexeddb` | `openIndexedDbRecordDatabase` |
@@ -137,6 +137,54 @@ domain preview conflicts. A multi-row operation therefore cannot partially apply
 
 ## Composition and lifecycle
 
+### Materialized authority bootstrap
+
+Available in core 2.3.0.
+
+`exportRecordBootstrap({ database, model, limits?, maximumReadAttempts? })`
+captures every confirmed materialized row and the real canonical head in one
+consistent readonly transaction. The authority metadata must already be
+initialized, normally by its first synchronization request. Optimistic adapter
+conflicts retry the entire read up to eight times by default. The result is a
+version-1 `RecordBootstrapSnapshot` containing stream ID, contract/schema
+versions, schema identity, `watermark`, `rowCount`, encoded `rows` and `checksum`.
+
+`installRecordBootstrap({ database, clientId, model, snapshot, limits? })`
+validates the full envelope, checksum and collection codecs before installing
+it into a fresh empty replica database. It atomically writes confirmed and
+visible rows plus metadata with confirmed/head sequence equal to the watermark,
+next client sequence 1, and zero work counters. The supplied client ID must be
+fresh. Any existing row, metadata or protocol record rejects installation.
+
+```ts
+// Server: authenticate/authorize this stream before exporting its current state.
+const snapshot = await exportRecordBootstrap({ database: authorityDatabase, model });
+
+// Client: create an empty database, without initialRows or existing replica metadata.
+await installRecordBootstrap({ database: freshDatabase, clientId: freshClientId, model, snapshot });
+const replica = await openRecordReplica({
+  database: freshDatabase, clientId: freshClientId, model, requireExisting: true,
+});
+// The next request starts at snapshot.watermark, without replaying prior history.
+```
+
+Both helpers accept `{ maximumRows, maximumBytes }` limits, defaulting to 10,000
+rows and 8 MiB of canonical UTF-8 JSON for the complete envelope. Export traverses
+pages of at most 256 rows within the transaction; exceeding a total budget
+rejects. Install rejects wrong stream/schema/contract, incomplete or changed
+contents, invalid rows, undeclared collections and duplicate primary keys.
+
+No canonical operations or receipts are synthesized, and authority history is
+retained. The replica rejects canonical pages preceding its bootstrap watermark.
+The checksum detects corruption and does not authenticate the sender. The
+application owns secure transport, authorization, deployment detection, pending
+work handling and replacement of live replicas. Existing `initialRows` remain
+shared sequence-zero genesis data. This API does not migrate arbitrary SQL
+tables, compact history, or import over a live replica. See
+[bootstrap requirements](requirements/bootstrap.md),
+[ADR-0009](adr/0009-materialized-authority-bootstrap.md) and the
+[Vinext package guide](vinext-package.md).
+
 Version 2.2 supports `requireExisting: true` in `openRecordReplica` recovery
 options. Missing replica metadata then fails instead of creating a fresh client
 sequence. Use it with the IndexedDB adapter's corresponding recovery option
@@ -221,8 +269,8 @@ attempts. Full-envelope validation happens before retaining new work.
 
 The memory adapter retains data for the database object's lifetime. The
 [IndexedDB adapter](client-api.md) adds browser persistence, native indexes and
-cross-connection invalidation. Browser data/index migrations, checkpoint
-bootstrap and history compaction remain deferred.
+cross-connection invalidation. Browser data/index migrations and history
+compaction remain deferred.
 
 ## Verification
 

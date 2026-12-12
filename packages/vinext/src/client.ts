@@ -1,12 +1,16 @@
 import { crudCollections } from "@mintcd/sync-engine/records";
-import type { CrudModel, CrudModelDefinition } from "@mintcd/sync-engine/records";
+import type { CrudModel, CrudModelDefinition, CrudSchema, CrudIntent, CrudOperation, CrudRejection, CrudCollections } from "@mintcd/sync-engine/records";
 import { createPwaSyncEngine } from "@mintcd/sync-engine/pwa/client";
+import type { PwaSyncEngine } from "@mintcd/sync-engine/pwa/client";
 import { initializeVinextReplica, openRegistry, openVinextSession, registryName } from "./session.js";
 import type { VinextClientOptions, VinextRuntimeConfig } from "./session.js";
 export type { VinextClientOptions, VinextRuntimeConfig } from "./session.js";
+export { createSyncConfig } from "./client-config.js";
+export type { SyncClientConfig } from "./client-config.js";
+export type VinextSyncEngine<D extends CrudModelDefinition> = PwaSyncEngine<CrudSchema<D>, CrudIntent<D>, CrudOperation<D>, CrudRejection, CrudCollections<D>>;
 
 /** Application-specialized factories are generated with the literal model type. */
-export async function createVinextSyncEngine<D extends CrudModelDefinition>(model: CrudModel<D>, config: VinextRuntimeConfig, options: VinextClientOptions) {
+export async function createVinextSyncEngine<D extends CrudModelDefinition>(model: CrudModel<D>, config: VinextRuntimeConfig, options: VinextClientOptions): Promise<VinextSyncEngine<D>> {
   const registry = await openRegistry(config);
   let closeSession: (() => Promise<void>) | undefined;
   try {

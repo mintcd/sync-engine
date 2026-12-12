@@ -21,8 +21,11 @@ and [verification](docs/implementation-plan.md#5-offline-first-pwa-implemented).
 Version 2.2 also adds a schema-driven CRUD model and typed collection API:
 `engine.from("notes").select("id", "title").where("folderId", "eq", "inbox").limit(50).execute()`.
 The separate [`@mintcd/sync-engine-vinext` package](docs/vinext-package.md)
-generates the model, client, D1 authority, endpoints and optional PWA wiring from
-Wrangler and one TypeScript or JSON sync configuration. Explicit discovery imports a reviewable D1
+generates the sync route and one typed hook module from Wrangler and one
+TypeScript or JSON sync configuration. Import `createSyncConfig` from the package
+and `useSyncEngine` from the generated module for schema inference. Package
+helpers manage the engine, D1 authority and optional PWA wiring. Explicit
+discovery imports a reviewable D1
 schema draft; existing-data adoption remains separate.
 
 For Vinext applications, install the dedicated integration; it includes the core
@@ -36,6 +39,14 @@ Use `sync-engine.config.ts` with `defineSyncConfig` from
 `@mintcd/sync-engine-vinext/config` for configuration suggestions. See the
 [Vinext package guide](docs/vinext-package.md) for setup, generated files and
 the typed client API. Plain JSON configuration remains supported.
+
+Core 2.3 adds bounded materialized authority checkpoints. Fresh record replicas
+can install a checkpoint at its canonical watermark, then continue incremental
+synchronization. Vinext
+applications can opt into a rebuild after each deployment with an explicit
+`deploymentVersion`; retained pending edits block replacement. See the
+[bootstrap API](docs/records-api.md#materialized-authority-bootstrap) and
+[deployment setup](docs/vinext-package.md#rebuild-the-local-replica-after-every-app-deployment).
 
 ## Install and compose a browser client
 

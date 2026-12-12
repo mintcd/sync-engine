@@ -8,7 +8,7 @@ import { Miniflare } from "miniflare";
 import { generateSyncVinext } from "@mintcd/sync-engine-vinext/node";
 import { createSyncEngine } from "@mintcd/sync-engine/client";
 import { createMemoryRecordDatabase } from "@mintcd/sync-engine/adapters/memory";
-import { defineCrudModel, crudCollections, openRecordReplica } from "@mintcd/sync-engine/records";
+import { defineCrudModel, crudCollections, installRecordBootstrap, openRecordReplica } from "@mintcd/sync-engine/records";
 import { HttpSyncTransportError, createHttpSyncTransport } from "@mintcd/sync-engine/transport/http-client";
 
 const config = {
@@ -36,7 +36,7 @@ async function fixture(t: TestContext) {
   // Test-only maintenance routes keep synchronous D1 calls inside workerd.
   await fs.writeFile(path.join(root, "entry.ts"), `
 import { env } from "cloudflare:workers";
-import { POST } from "./app/api/sync/route";
+import { GET, POST } from "./app/api/sync/route";
 export default { async fetch(request: Request) {
   const pathname = new URL(request.url).pathname;
   if (pathname === "/__fixture/migrate") {
@@ -50,7 +50,7 @@ export default { async fetch(request: Request) {
     const decisions = await env.DB.prepare('SELECT COUNT(*) AS count FROM se_native_decisions').all();
     return Response.json({ rows: rows.results, streams: streams.results[0].count, entries: entries.results[0].count, decisions: decisions.results[0].count });
   }
-  return pathname === "/api/sync" ? POST(request) : new Response("Missing", { status: 404 });
+  return pathname === "/api/sync" ? (request.method === "GET" ? GET(request) : POST(request)) : new Response("Missing", { status: 404 });
 } };
 `);
   return root;
@@ -104,18 +104,20 @@ test("generated route and server composition run native D1 with fail-closed auth
   await fs.writeFile(path.join(root, "sync/server.ts"), `
 import { SyncHttpError } from "@mintcd/sync-engine/transport/http-server";
 import { createCrudPolicy } from "@mintcd/sync-engine/records";
-import { model } from "./model.generated";
+import type { SyncModel } from "../app/api/sync/route";
 export function resolveContext(request, scope) {
   if (request.headers.get("cookie") !== "session=alice") throw new SyncHttpError(401, "unauthenticated", "Sign in.");
   if (scope.streamId !== "alice/notes" || request.headers.get("origin") !== ${JSON.stringify(origin)}) throw new SyncHttpError(403, "forbidden", "Stream or origin denied.");
   return { streamId: scope.streamId, context: { accountId: "alice" } };
 }
-const decide = createCrudPolicy(model);
-export function policy(view, proposal, context) {
-  if (context.accountId !== "alice") throw new Error("Trusted authorization context was lost.");
-  const decision = decide(view, proposal, context);
-  if (decision.status !== "accepted" || decision.operation.type !== "put") return decision;
-  return { ...decision, operation: { ...decision.operation, row: { ...decision.operation.row, title: decision.operation.row.title.trim() } } };
+export function createPolicy(model: SyncModel) {
+  const decide = createCrudPolicy(model);
+  return (view, proposal, context) => {
+    if (context.accountId !== "alice") throw new Error("Trusted authorization context was lost.");
+    const decision = decide(view, proposal, context);
+    if (decision.status !== "accepted" || decision.operation.type !== "put") return decision;
+    return { ...decision, operation: { ...decision.operation, row: { ...decision.operation.row, title: decision.operation.row.title.trim() } } };
+  };
 }
 `);
   const server = await runtime(t, root);
@@ -128,6 +130,25 @@ export function policy(view, proposal, context) {
   const foreign = await client(t, server.fetch, "foreign", { requestOrigin: "https://foreign.example" });
   await assert.rejects(foreign.sync(), error => error instanceof HttpSyncTransportError && error.httpStatus === 403);
   assert.equal((await server.inspect()).streams, 0, "identity, stream and origin denial must precede authority initialization");
+
+  const snapshotUrl = (stream = streamId, contract = model.contractVersion) => `${origin}/api/sync?${new URLSearchParams({ bootstrap: "1", protocolVersion: "1", contractVersion: contract, streamId: stream })}`;
+  for (const [url, headers, expected] of [
+    [snapshotUrl(), { origin }, 401],
+    [snapshotUrl("bob/notes"), { origin, cookie: "session=alice" }, 403],
+    [snapshotUrl(), { origin: "https://foreign.example", cookie: "session=alice" }, 403],
+    [snapshotUrl(streamId, "other/contract"), { origin, cookie: "session=alice" }, 409],
+    [snapshotUrl() + "&streamId=duplicate", { origin, cookie: "session=alice" }, 400],
+  ] as const) {
+    for (const method of ["GET", "POST"]) {
+      const response = await server.fetch(url, { method, headers });
+      assert.equal(response.status, expected); assert.equal(response.headers.get("cache-control"), "no-store");
+    }
+  }
+  assert.equal((await server.inspect()).streams, 0, "snapshot identity, stream, origin and request validation must precede D1 authority initialization");
+  const empty = await server.fetch(snapshotUrl(), { headers: { origin, cookie: "session=alice" } });
+  assert.equal(empty.status, 200);
+  assert.equal((await empty.json() as { watermark: number }).watermark, 0);
+
 
   const alice = await client(t, server.fetch, "alice-a");
   await alice.from("notes").insert({ id: "note-1", title: "  First title  ", folderId: "inbox", archived: false });
@@ -161,4 +182,17 @@ export function policy(view, proposal, context) {
   assert.deepEqual(selected.rows, [{ id: "note-1", title: "Updated title" }]);
   assert.equal((await fresh.status()).replica.confirmedSequence, 3);
   assert.deepEqual(await server.inspect(), { rows: [{ title: "Updated title", archived: 1, score: 7 }], streams: 1, entries: 3, decisions: 4 });
+
+  const snapshotResponse = await server.fetch(snapshotUrl(), { method: "POST", headers: { origin, cookie: "session=alice" } });
+  assert.equal(snapshotResponse.status, 200); assert.equal(snapshotResponse.headers.get("cache-control"), "no-store");
+  const snapshot: unknown = await snapshotResponse.json();
+  const bootstrapDatabase = createMemoryRecordDatabase({ streamId, schema: model.schema });
+  await installRecordBootstrap({ database: bootstrapDatabase, clientId: "deployment-client", model, snapshot });
+  const bootstrapped = await openRecordReplica({ database: bootstrapDatabase, clientId: "deployment-client", model, requireExisting: true });
+  assert.deepEqual((await bootstrapped.get("notes", ["note-1"])).row, expected);
+  assert.equal((await bootstrapped.status()).confirmedSequence, 3);
+  const incremental = await bootstrapped.prepareSyncRequest();
+  assert.equal(incremental.baseSequence, 3);
+  await bootstrapped.close();
+
 });

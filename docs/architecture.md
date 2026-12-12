@@ -2,7 +2,7 @@
 
 Status: Accepted. Date: 2026-10-16.
 
-Stages 1–6 are implemented in core 2.2 and Vinext package 1.0. This document describes the target architecture
+Stages 1–6 are implemented in core 2.3 and Vinext package 2.0. This document describes the target architecture
 across all stages; see the [core API](core-api.md), [record API](records-api.md),
 and [client API](client-api.md), plus the [HTTP](http-api.md) and [D1](d1-api.md)
 APIs and [vinext generation](vinext-generation.md) for current exports.

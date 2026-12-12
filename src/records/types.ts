@@ -1,4 +1,4 @@
-import type { Codec, Decision, EnqueueInput, OperationIdentity, OverlayPreview, PolicyDecision, PrepareSyncOptions, Proposal, ProtocolLimits, SyncRequest, SyncResponse } from "../core/types.js";
+import type { Codec, Decision, EnqueueInput, JsonValue, OperationIdentity, OverlayPreview, PolicyDecision, PrepareSyncOptions, Proposal, ProtocolLimits, SyncRequest, SyncResponse } from "../core/types.js";
 
 /** Portable ordering: finite numbers before strings; tuples compare lexicographically. */
 export type RecordKey = readonly (number | string)[];
@@ -187,4 +187,40 @@ export interface OpenRecordReplicaOptions<Schema extends RecordSchema, Intent, O
   readonly limits?: Partial<ProtocolLimits>;
   /** Fail recovery instead of allocating sequence 1 when replica metadata is missing. */
   readonly requireExisting?: boolean;
+}
+
+/** Complete materialized authority state at a real canonical watermark, without historical operations. */
+export interface RecordBootstrapSnapshot {
+  readonly version: 1;
+  readonly streamId: string;
+  readonly contractVersion: string;
+  readonly schemaVersion: string;
+  readonly schemaIdentity: string;
+  readonly watermark: number;
+  readonly rowCount: number;
+  readonly rows: readonly { readonly collection: string; readonly row: JsonValue }[];
+  /** SHA-256 of the canonical snapshot envelope excluding this field. Not an authentication signature. */
+  readonly checksum: string;
+}
+
+export interface RecordBootstrapLimits {
+  readonly maximumRows: number;
+  readonly maximumBytes: number;
+}
+
+export interface ExportRecordBootstrapOptions<Schema extends RecordSchema, Intent, Operation, Rejection> {
+  readonly database: RecordDatabase<Schema>;
+  readonly model: RecordDomainModel<Schema, Intent, Operation, Rejection>;
+  readonly limits?: Partial<RecordBootstrapLimits>;
+  /** Retry a consistent read when an optimistic adapter observes a concurrent commit. Defaults to 8. */
+  readonly maximumReadAttempts?: number;
+}
+
+export interface InstallRecordBootstrapOptions<Schema extends RecordSchema, Intent, Operation, Rejection> {
+  readonly database: RecordDatabase<Schema>;
+  /** Must be a fresh client identity; caller must never reuse the retired replica identity. */
+  readonly clientId: string;
+  readonly model: RecordDomainModel<Schema, Intent, Operation, Rejection>;
+  readonly snapshot: unknown;
+  readonly limits?: Partial<RecordBootstrapLimits>;
 }

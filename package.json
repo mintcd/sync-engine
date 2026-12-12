@@ -1,6 +1,6 @@
 {
   "name": "@mintcd/sync-engine",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "description": "A correctness-first sync engine.",
   "license": "MIT",
   "repository": {
@@ -17,7 +17,9 @@
     "local-first"
   ],
   "type": "module",
-  "workspaces": ["packages/*"],
+  "workspaces": [
+    "packages/*"
+  ],
   "sideEffects": false,
   "types": "./dist/index.d.ts",
   "bin": {
@@ -119,6 +121,8 @@
   "devDependencies": {
     "@cloudflare/workers-types": "5.20261016.1",
     "@types/node": "20.19.43",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "6.1.2",
     "@vitejs/plugin-rsc": "0.5.37",
     "fake-indexeddb": "^6.2.6",

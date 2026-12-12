@@ -6,6 +6,8 @@ import type { VinextPwaConfig, VinextGeneratorConfig } from "@mintcd/sync-engine
 export interface SyncVinextConfig extends CrudModelDefinition {
   readonly version: 1;
   readonly appId: string;
+  /** Optional fixed deployment marker; a client option can override it at runtime. */
+  readonly deploymentVersion?: string;
   readonly wrangler: { readonly config?: string; readonly binding: string; readonly environment?: string };
   readonly appDirectory?: "app" | "src/app";
   readonly endpoint?: string;
@@ -59,13 +61,15 @@ function plain(value: unknown): Record<string, unknown> {
 }
 export function parseSyncVinextConfig(value: unknown): SyncVinextConfig {
   const input = plain(value);
-  const allowed = ["version", "appId", "contractVersion", "schemaVersion", "collections", "wrangler", "appDirectory", "endpoint", "serverModule", "replicaKeys", "pwa"];
+  const allowed = ["version", "appId", "deploymentVersion", "contractVersion", "schemaVersion", "collections", "wrangler", "appDirectory", "endpoint", "serverModule", "replicaKeys", "pwa"];
   if (Object.keys(input).some(field => !allowed.includes(field)) || input.version !== 1) throw new TypeError("Unsupported sync-engine-vinext configuration.");
   if (typeof input.appId !== "string" || !/^[a-z][a-z0-9_]{0,31}$/.test(input.appId)) throw new TypeError("appId must use 1 to 32 lowercase letters, digits or underscores.");
+  if (input.deploymentVersion !== undefined && (typeof input.deploymentVersion !== "string" || !/^[A-Za-z0-9_.:/-]{1,128}$/.test(input.deploymentVersion))) throw new TypeError("Invalid deploymentVersion.");
   const wrangler = plain(input.wrangler);
   if (Object.keys(wrangler).some(field => !["config", "binding", "environment"].includes(field)) || typeof wrangler.binding !== "string" || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(wrangler.binding)) throw new TypeError("A D1 binding name is required.");
   relativeFile(wrangler.config ?? "wrangler.jsonc");
   relativeFile(input.serverModule ?? "sync/server.ts");
+  if (typeof input.serverModule === "string" && input.serverModule.toLowerCase() === "sync/generated.ts") throw new TypeError("serverModule must be an application-owned .ts file.");
   if (wrangler.environment !== undefined && (typeof wrangler.environment !== "string" || !/^[A-Za-z0-9_-]+$/.test(wrangler.environment))) throw new TypeError("Invalid Wrangler environment.");
   const definition = { contractVersion: input.contractVersion, ...(input.schemaVersion === undefined ? {} : { schemaVersion: input.schemaVersion }), collections: input.collections } as CrudModelDefinition;
   const model = defineCrudModel(definition);
@@ -83,7 +87,7 @@ export function parseSyncVinextConfig(value: unknown): SyncVinextConfig {
 export function legacyConfig(config: SyncVinextConfig): VinextGeneratorConfig {
   return parseVinextGeneratorConfig({ version: 1, contractVersion: config.contractVersion,
     appDirectory: config.appDirectory ?? "app", endpoint: config.endpoint ?? "/api/sync",
-    serverModule: "sync/server.generated.ts", clientModule: "sync/endpoint.generated.ts",
+    serverModule: config.serverModule ?? "sync/server.ts", clientModule: "sync/generated.ts",
     ...(config.pwa ? { pwa: { ...config.pwa, appId: config.appId, workerModule: "sync/worker-options.generated.ts" } } : {}),
   });
 }

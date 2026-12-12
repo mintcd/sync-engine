@@ -2,6 +2,7 @@
 
 Implemented in core **2.2.0**. The PWA work began as the unpublished 2.1 milestone
 and is included in 2.2.0; version 2.0.0 does not contain these APIs.
+Registry `replace` and deployment markers were added in core 2.3.0.
 
 The integration adds an install manifest, an executable service worker, a public
 offline shell, background synchronization and foreground fallback. It reuses the
@@ -185,6 +186,8 @@ const descriptor = {
   clientId: persistedDeviceClientId,
   contractVersion: model.contractVersion,
   modelKey: "notes",
+  // Optional public app-release marker used by deployment bootstrap.
+  deploymentVersion: "release-2026-10-18",
 };
 ```
 
@@ -436,6 +439,7 @@ The registry exposes:
 | `get(key)` / `listEnabled()` | Read a descriptor or enabled descriptors; registrations add `enabled` and `generation`. |
 | `enable(descriptor, { signal? })` | Enable/replace under an exclusive lease barrier; returns the durable registration. Identical already-enabled descriptors are reused. |
 | `acquire(key, { signal?, timeoutMs? })` | Acquire a shared lease, default wait budget 30 seconds. The lease exposes frozen `descriptor`, `signal`, `assertEnabled()` and idempotent `release()`. |
+| `replace(key, prepare, { timeoutMs? })` | Invalidate/drain current owners, call `prepare(retained)` under an exclusive lease barrier, publish its replacement descriptor on success and restore the retained descriptor on failure. Invalid options fail before disablement; default wait budget 30 seconds. |
 | `disable(key, { timeoutMs?, cleanup? })` | Disable and advance generation first, then await exclusive quiescence before cleanup; default wait budget 30 seconds. |
 | `close()` | Abort this registry handle's lease signals and close its connection. Owners must still drain storage and release leases. |
 
