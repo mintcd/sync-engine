@@ -1,0 +1,3 @@
+# Overview
+
+It is of increasing interest to support offline-first capability in progressive web applications (PWAs). For each **authentication identifier** (a user or a workspace), there are multiple instances of the PWA running on different devices. Instead of relying on a single remote database, each instance maintains a local database. Data manipulation is first performed on the local database. When network is available, the sync engine synchronizes the local databases with each other through the remote database. The sync engine is responsible for maintaining the consistency of the data across all instances of the PWA.

@@ -1,0 +1,122 @@
+{
+  "name": "@mintcd/sync-engine",
+  "version": "0.1.0",
+  "description": "Offline-first sync engine with categorical schema invariants, Cloudflare D1 remote storage, IndexedDB local replicas, live queries, Service Worker background sync, and React/vinext hooks.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mintcd/sync-engine.git"
+  },
+  "homepage": "https://github.com/mintcd/sync-engine#readme",
+  "bugs": {
+    "url": "https://github.com/mintcd/sync-engine/issues"
+  },
+  "keywords": [
+    "sync-engine",
+    "local-first",
+    "offline-first",
+    "cloudflare-d1",
+    "cloudflare-workers",
+    "indexeddb",
+    "vinext",
+    "react",
+    "service-worker",
+    "live-query"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "bin": {
+    "sync-engine": "./dist/cli/bin.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./schema": {
+      "types": "./dist/core/schema.d.ts",
+      "import": "./dist/core/schema.js"
+    },
+    "./projection": {
+      "types": "./dist/core/projection.d.ts",
+      "import": "./dist/core/projection.js"
+    },
+    "./query": {
+      "types": "./dist/core/query.d.ts",
+      "import": "./dist/core/query.js"
+    },
+    "./mutation": {
+      "types": "./dist/core/mutation.d.ts",
+      "import": "./dist/core/mutation.js"
+    },
+    "./database": {
+      "types": "./dist/core/database.d.ts",
+      "import": "./dist/core/database.js"
+    },
+    "./storage": {
+      "types": "./dist/storage/index.d.ts",
+      "import": "./dist/storage/index.js"
+    },
+    "./client": {
+      "types": "./dist/client/remote.d.ts",
+      "import": "./dist/client/remote.js"
+    },
+    "./server": {
+      "types": "./dist/server/endpoint.d.ts",
+      "import": "./dist/server/endpoint.js"
+    },
+    "./worker": {
+      "types": "./dist/worker/index.d.ts",
+      "import": "./dist/worker/index.js"
+    },
+    "./react": {
+      "types": "./dist/react/index.d.ts",
+      "import": "./dist/react/index.js"
+    },
+    "./react/hooks": {
+      "types": "./dist/react/hooks.d.ts",
+      "import": "./dist/react/hooks.js"
+    },
+    "./compiler": {
+      "types": "./dist/compiler/index.d.ts",
+      "import": "./dist/compiler/index.js"
+    },
+    "./cli": {
+      "types": "./dist/cli/index.d.ts",
+      "import": "./dist/cli/index.js"
+    }
+  },
+  "peerDependencies": {
+    "react": ">=18.0.0"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  },
+  "scripts": {
+    "clean": "node -e \"import('node:fs').then(fs => fs.rmSync('dist', { recursive: true, force: true }))\"",
+    "build": "node scripts/build.mjs",
+    "test": "npm run build && node --test",
+    "typecheck": "tsc --noEmit",
+    "prepublishOnly": "npm run build && npm run typecheck && node --test"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261217.1",
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
+    "miniflare": "^5.20261216.0",
+    "typescript": "^7.1.2"
+  }
+}

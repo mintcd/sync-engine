@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>sync-engine — Company PWA Example</title>
+    <style>
+      :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+      body { max-width: 780px; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; }
+      .bar { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin: 1rem 0; }
+      button { padding: 0.45rem 0.85rem; cursor: pointer; }
+      .pill { padding: 0.2rem 0.6rem; border-radius: 999px; border: 1px solid currentColor; font-size: 0.85rem; }
+      .warn { padding: 0.75rem 1rem; border: 1px solid #d97706; border-radius: 6px; margin: 1rem 0; }
+      table { width: 100%; border-collapse: collapse; margin-top: 0.75rem; }
+      th, td { text-align: left; padding: 0.45rem 0.6rem; border-bottom: 1px solid #8884; }
+      code { font-family: ui-monospace, monospace; font-size: 0.9em; }
+    </style>
+  </head>
+  <body>
+    <h1>Company PWA — <code>sync-engine</code> Demo</h1>
+    <p>
+      Open this page in <strong>two browser tabs</strong>, toggle Offline in DevTools, edit salaries,
+      and watch IndexedDB + Service Worker + <code>BroadcastChannel</code> + Cloudflare D1 converge.
+    </p>
+
+    <div class="bar">
+      <span id="status" class="pill">initializing…</span>
+      <span id="sw-state" class="pill">SW: registering…</span>
+    </div>
+
+    <div class="bar">
+      <button id="btn-seed">1. Seed cyclic company</button>
+      <button id="btn-raise-sam">2. Raise Sam +10</button>
+      <button id="btn-bad-ada">3. Lower Ada to 60 (violates Sam ≤ Ada)</button>
+      <button id="btn-sync">Sync now</button>
+    </div>
+
+    <div id="conflicts" class="warn" hidden></div>
+
+    <h2>Employees (live query: <code>Employee</code>)</h2>
+    <table>
+      <thead>
+        <tr><th>ID</th><th>Manager</th><th>Department</th><th>Salary</th><th>_rev</th></tr>
+      </thead>
+      <tbody id="emp-rows"><tr><td colspan="5">Loading…</td></tr></tbody>
+    </table>
+
+    <h2>Departments (live query: <code>Department</code>)</h2>
+    <table>
+      <thead>
+        <tr><th>ID</th><th>Name</th><th>Secretary</th><th>_rev</th></tr>
+      </thead>
+      <tbody id="dept-rows"><tr><td colspan="4">Loading…</td></tr></tbody>
+    </table>
+
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>
