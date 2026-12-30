@@ -74,7 +74,7 @@ async function main() {
       return
     }
     if (snap.rows.length === 0) {
-      empRowsEl.innerHTML = '<tr><td colspan="5">No employees yet — click "Seed cyclic company".</td></tr>'
+      empRowsEl.innerHTML = '<tr><td colspan="5">No employees yet - click "Seed cyclic company".</td></tr>'
       return
     }
     empRowsEl.innerHTML = snap.rows.map(r =>

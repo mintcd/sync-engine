@@ -18,10 +18,10 @@ node examples/company-pwa/dev.ts
 
 Open **`http://127.0.0.1:8787`** in **two browser tabs**:
 
-1. Click **1. Seed cyclic company** in Tab 1—both tabs populate live.
-2. Open DevTools → **Network → Offline** in Tab 1 and click **2. Raise Sam +10**—Tab 1 updates optimistically (`pending: 1`) while offline.
-3. Click **3. Lower Ada to 60**—rejected immediately because `Sam.salary ≤ Sam.manager.salary` would fail.
-4. Go back **Online**—the Service Worker / reconnect syncs pending writes to D1 and updates Tab 2 live.
+1. Click **1. Seed cyclic company** in Tab 1-both tabs populate live.
+2. Open DevTools → **Network → Offline** in Tab 1 and click **2. Raise Sam +10**-Tab 1 updates optimistically (`pending: 1`) while offline.
+3. Click **3. Lower Ada to 60**-rejected immediately because `Sam.salary ≤ Sam.manager.salary` would fail.
+4. Go back **Online**-the Service Worker / reconnect syncs pending writes to D1 and updates Tab 2 live.
 
 ## Run automated end-to-end self-check
 

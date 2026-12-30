@@ -1,0 +1,1 @@
+1. Don't use the bad char — \u2014, but the normal dash - instead.

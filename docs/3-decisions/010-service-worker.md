@@ -5,7 +5,7 @@
 
 ## Context
 
-[SRS SR003](../1-requirements/srs.md), [UC002](../1-requirements/use-cases.md), and [ADR002](./002-configuration.md) call for background synchronization driven by a browser Service Worker—and for the CLI to generate the Service Worker alongside the remote endpoint according to the target application framework.
+[SRS SR003](../1-requirements/srs.md), [UC002](../1-requirements/use-cases.md), and [ADR002](./002-configuration.md) call for background synchronization driven by a browser Service Worker-and for the CLI to generate the Service Worker alongside the remote endpoint according to the target application framework.
 
 Up through [ADR009](./009-cli.md), `sync-engine` implemented `IndexedDBLocalStorage`, `HttpSyncClient`, `SyncEngine`, the framework-aware endpoint compiler (`cloudflare-worker`, `vinext`), and the CLI (`validate`, `init`, `generate sql|endpoint`). To add background synchronization safely across tabs and browser engines, we need an explicit contract defining what the Service Worker owns, how it coordinates with open browser tabs, how authentication works when tabs are closed, and what the CLI generates.
 
@@ -15,12 +15,12 @@ Up through [ADR009](./009-cli.md), `sync-engine` implemented `IndexedDBLocalStor
 
 Both open browser tabs and the Service Worker share the same origin **IndexedDB** database ([ADR007](./007-storage-adapters.md)). Responsibilities split strictly along the storage vs. network boundary:
 
-| Concern | Owner | Why |
-| --- | --- | --- |
-| Optimistic reads (`select`, `get`) and writes (`insert`, `update`, `delete`, `transaction`) | **Window tab** (directly against IndexedDB) | Zero-hop local latency, works immediately offline even when the Service Worker is asleep or updating. |
-| Network sync pump (`push` → `pull` → `rebase` / snapshot fallback) | **Service Worker** (or tab fallback when SW is unavailable) | Survives tab navigation and (on Chromium Background Sync) tab closure, and avoids duplicating sync loops across multiple tabs. |
-| Multi-tab / SW mutual exclusion | **Web Locks API** (`navigator.locks.request('sync-engine:<scope>')`) | Ensures at most one sync cycle runs per `(origin, scope)` across all tabs and the Service Worker. |
-| Notifying open tabs of new data, status, or conflicts (UC002) | **BroadcastChannel** (`sync-engine:<scope>`, fallback to `clients.matchAll`) | Lets all open tabs update `SyncStatus`, fire `onConflict`, and re-query obsolete views after background rebase. |
+| Concern                                                                                     | Owner                                                                        | Why                                                                                                                            |
+| ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Optimistic reads (`select`, `get`) and writes (`insert`, `update`, `delete`, `transaction`) | **Window tab** (directly against IndexedDB)                                  | Zero-hop local latency, works immediately offline even when the Service Worker is asleep or updating.                          |
+| Network sync pump (`push` → `pull` → `rebase` / snapshot fallback)                          | **Service Worker** (or tab fallback when SW is unavailable)                  | Survives tab navigation and (on Chromium Background Sync) tab closure, and avoids duplicating sync loops across multiple tabs. |
+| Multi-tab / SW mutual exclusion                                                             | **Web Locks API** (`navigator.locks.request('sync-engine:<scope>')`)         | Ensures at most one sync cycle runs per `(origin, scope)` across all tabs and the Service Worker.                              |
+| Notifying open tabs of new data, status, or conflicts (UC002)                               | **BroadcastChannel** (`sync-engine:<scope>`, fallback to `clients.matchAll`) | Lets all open tabs update `SyncStatus`, fire `onConflict`, and re-query obsolete views after background rebase.                |
 
 Because `IndexedDBLocalStorage.rebase()` reads the current `sync_pending_tx` inside one atomic `IDBTransaction`, a tab writing a new local transaction `T2` while the Service Worker is mid-HTTP-push for `T1` is safe: `rebase()` settles `T1` and replays `T2` on top of the refreshed confirmed base without data loss.
 
@@ -29,7 +29,7 @@ Because `IndexedDBLocalStorage.rebase()` reads the current `sync_pending_tx` ins
 The Background Sync API (`registration.sync.register`) is supported in Chromium browsers but not in Safari or Firefox. The Service Worker and `SyncEngine` coordinate through three layered triggers:
 
 1. **Explicit tab-to-SW message (`postMessage`):** When a tab calls `engine.sync()` or commits with `autoSync: true`, it sends `{ type: 'sync-engine:sync', scope }` to the active Service Worker. The Service Worker runs the sync cycle inside `event.waitUntil(...)` so the browser keeps it alive until completion.
-2. **OS-scheduled Background Sync (`sync` event, Chromium):** When offline writes queue or a sync fails due to network loss, the client registers a tag `sync-engine:<scope>` via `registration.sync.register(...)` when available. When connectivity returns—even with all tabs closed—the browser wakes the Service Worker and fires `self.addEventListener('sync', ...)`.
+2. **OS-scheduled Background Sync (`sync` event, Chromium):** When offline writes queue or a sync fails due to network loss, the client registers a tag `sync-engine:<scope>` via `registration.sync.register(...)` when available. When connectivity returns-even with all tabs closed-the browser wakes the Service Worker and fires `self.addEventListener('sync', ...)`.
 3. **In-tab fallback (Safari, Firefox, SSR, or unregistered SW):** When no active Service Worker controls the page, `SyncEngine` runs the exact same `sync()` cycle in the tab (triggered by `online`, `visibilitychange`, and explicit `sync()` calls), synchronized under the same Web Lock.
 
 ```mermaid

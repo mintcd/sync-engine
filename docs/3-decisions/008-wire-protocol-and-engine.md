@@ -7,7 +7,7 @@
 
 Milestones 1–3 established the formal data/sync models, role-aware storage projections, pure query/mutation/rebase engines, unified `Database<S>` query builder, and concrete Cloudflare D1 (`remote`) and IndexedDB (`local`) adapters.
 
-To connect a browser PWA to a remote Cloudflare Worker cleanly—while supporting application frameworks such as `vinext` alongside standalone Workers ([ADR002](./002-configuration.md))—we need three remaining pieces:
+To connect a browser PWA to a remote Cloudflare Worker cleanly-while supporting application frameworks such as `vinext` alongside standalone Workers ([ADR002](./002-configuration.md))-we need three remaining pieces:
 
 1. A wire protocol between client replicas and the authoritative remote adapter.
 2. A client-side `SyncEngine` orchestrator ([src/core/engine.ts](../../src/core/engine.ts)) fulfilling [UR001–UR004](../1-requirements/srs.md) (`database`, `status`, `sync`, stream subscriptions, offline resilience, and conflict callbacks).
@@ -26,12 +26,12 @@ To connect a browser PWA to a remote Cloudflare Worker cleanly—while supportin
 
 Send all four sync operations (`query`, `push`, `pull`, `snapshot`) via `POST /sync` encoded with [src/storage/codec.ts](../../src/storage/codec.ts) (`Content-Type: application/vnd.sync-engine+bin`, bounded to `maxBodyBytes = 1 MiB` by default):
 
-| Operation (`SyncOperation.kind`) | Payload fields | Response (`SyncResponse`) |
-| --- | --- | --- |
-| `query` | `scope`, `query` | `{ kind: 'query', result: QueryResult }` |
-| `push` | `scope`, `transactions` | `{ kind: 'push', outcomes: PushOutcome[] }` |
-| `pull` | `scope`, `streams`, `afterSeq` | `{ kind: 'pull', result: PullResult }` |
-| `snapshot` | `scope`, `stream`, `after?`, `limit?` | `{ kind: 'snapshot', page: SnapshotPage }` |
+| Operation (`SyncOperation.kind`) | Payload fields                        | Response (`SyncResponse`)                   |
+| -------------------------------- | ------------------------------------- | ------------------------------------------- |
+| `query`                          | `scope`, `query`                      | `{ kind: 'query', result: QueryResult }`    |
+| `push`                           | `scope`, `transactions`               | `{ kind: 'push', outcomes: PushOutcome[] }` |
+| `pull`                           | `scope`, `streams`, `afterSeq`        | `{ kind: 'pull', result: PullResult }`      |
+| `snapshot`                       | `scope`, `stream`, `after?`, `limit?` | `{ kind: 'snapshot', page: SnapshotPage }`  |
 
 Reusing the binary codec preserves `Uint8Array` blobs and SHA-256 digests verbatim without base64 overhead or JSON type loss.
 
@@ -63,6 +63,6 @@ Reusing the binary codec preserves `Uint8Array` blobs and SHA-256 digests verbat
 
 ## Consequences
 
-* **Positive:** The entire stack—from `defineSchema` through `generateEndpoint` + `esbuild` + Miniflare D1 Worker + `HttpSyncClient` + `SyncEngine` + `IndexedDBLocalStorage`—can be exercised end-to-end in automated tests.
+* **Positive:** The entire stack-from `defineSchema` through `generateEndpoint` + `esbuild` + Miniflare D1 Worker + `HttpSyncClient` + `SyncEngine` + `IndexedDBLocalStorage`-can be exercised end-to-end in automated tests.
 * **Negative / Trade-offs:** Debugging raw wire payloads requires decoding with `decodePayload` (easily wrapped in dev tools or middleware).
 * **Follow-up Actions:** Implement `src/server/endpoint.ts`, `src/client/remote.ts`, `src/core/engine.ts`, and `src/compiler/index.ts`, then add end-to-end bundled Worker + SyncEngine tests.

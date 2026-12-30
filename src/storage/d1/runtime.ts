@@ -651,7 +651,7 @@ export class D1RemoteStorage implements RemoteStorageAdapter {
       const nowSeq = afterState ? Number(afterState.lastSeq) : 0
       if (nowSeq !== lastSeq || (!hasStateRow && afterState !== null)) {
         // Signal caller to retry CAS cleanly by throwing a dedicated internal marker?
-        // Actually we can retry right here cleanly — handled in commitOne!
+        // Actually we can retry right here cleanly - handled in commitOne!
         throw new CasRetrySignal()
       }
       const message = error instanceof Error ? error.message : String(error)
@@ -881,4 +881,4 @@ export class D1RemoteStorage implements RemoteStorageAdapter {
   }
 }
 
-class CasRetrySignal extends Error {}
+class CasRetrySignal extends Error { }

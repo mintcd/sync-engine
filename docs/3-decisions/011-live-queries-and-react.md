@@ -24,7 +24,7 @@ Provide `defineSyncConfig<S>({ schema, framework?, binding?, path?, endpoint?, d
 
 ### Framework-agnostic live queries (`engine.watch()` in `src/core/engine.ts`)
 
-Add `watch(buildOrQuery, options?)` to `SyncEngine<S>`, returning a `LiveQuery<S, E>` exposing `{ getSnapshot(), subscribe(listener), refresh(), close() }`—matching React's `useSyncExternalStore` contract directly while staying UI-framework-agnostic:
+Add `watch(buildOrQuery, options?)` to `SyncEngine<S>`, returning a `LiveQuery<S, E>` exposing `{ getSnapshot(), subscribe(listener), refresh(), close() }`-matching React's `useSyncExternalStore` contract directly while staying UI-framework-agnostic:
 
 1. **Canonical query key (`canonicalQueryKey(query)`):** deterministically serializes `Query` (`kind`, `entity`, sorted `where` clauses, `after`, `limit`) so multiple subscribers watching the same query share **one** IndexedDB read and **one** invalidation listener.
 2. **Entity-level invalidation (`changedEntities`):** `SyncUpdateEvent` and `BroadcastChannel` (`sync-engine:updated`) include `changedEntities?: readonly string[]` (`undefined` means "any entity may have changed", e.g., after a full resync or rebase across streams). Live queries skip re-reading IndexedDB when `changedEntities` does not include `query.entity`.
@@ -42,10 +42,10 @@ Provide `createBrowserSyncEngine(syncConfig, options)` and a ref-counted browser
 
 ### SSR-safe React / `vinext` hooks and `<SyncProvider>` (`src/react/index.ts`, exported as `sync-engine/react`)
 
-Keep `react` as an optional `peerDependency` so core stays zero-dependency, and structure the React layer around two levels—a zero-boilerplate `<SyncProvider>` factory for `vinext` apps, plus standalone hooks as an escape hatch:
+Keep `react` as an optional `peerDependency` so core stays zero-dependency, and structure the React layer around two levels-a zero-boilerplate `<SyncProvider>` factory for `vinext` apps, plus standalone hooks as an escape hatch:
 
 - **`createTypedSyncHooks(syncConfig)`** (scaffolded into `lib/sync.ts` by `sync-engine init --framework vinext` / `sync-engine generate client`) returns `{ SyncProvider, useSyncEngine, useLiveQuery, useDatabase, useSyncStatus }` bound once to `sync.config.ts`:
-  - **Context re-render isolation:** `<SyncProvider scope={...} account={...}>` places only stable references (`{ schema, scope, engine, ready, serverStatus, database }`) in React Context—never `status` or `conflicts`. As a result, components using `useDatabase()` or `useLiveQuery(...)` do **not** re-render when sync status flickers `idle → syncing → idle`, while components calling `useSyncStatus()` or `useSyncEngine()` subscribe independently via `useSyncExternalStore`.
+  - **Context re-render isolation:** `<SyncProvider scope={...} account={...}>` places only stable references (`{ schema, scope, engine, ready, serverStatus, database }`) in React Context-never `status` or `conflicts`. As a result, components using `useDatabase()` or `useLiveQuery(...)` do **not** re-render when sync status flickers `idle → syncing → idle`, while components calling `useSyncStatus()` or `useSyncEngine()` subscribe independently via `useSyncExternalStore`.
   - **Automatic Service Worker registration:** `<SyncProvider>` registers `swUrl` (default `'/sync-sw.js'`, opt-out via `swUrl={false}`) inside `useEffect` on client mount, eliminating a separate `<SyncWorkerBootstrap />` component while keeping `app/layout.tsx` a Server Component.
   - **Single-hook component ergonomics:** leaf components call only `useLiveQuery(db => ...)` or `useDatabase()` without repeating `syncConfig`, `scope`, `account`, or calling `useSyncEngine` alongside `useLiveQuery`.
 - **`createSyncReactHooks(react)`** builds `{ useSyncEngine, useLiveQuery, createTypedSyncHooks }` over standard React 18/19 primitives (`useState`, `useEffect`, `useMemo`, `useRef`, `useSyncExternalStore`, `createContext`, `useContext`, `createElement`), keeping the implementation 100% testable in Node.js without requiring React in core `devDependencies`, while `sync-engine/react` exports `createTypedSyncHooks`, `useSyncEngine`, and `useLiveQuery` directly for `vinext` / React apps.
@@ -66,6 +66,6 @@ Keep `react` as an optional `peerDependency` so core stays zero-dependency, and 
 
 ## Consequences
 
-* **Positive:** A `vinext` app mounts `<SyncProvider scope={...} account={...}>` once in a Server Component layout (from CLI-generated `lib/sync.ts`) and calls a single schema-typed hook per component (`useLiveQuery`, `useDatabase`, `useSyncStatus`, or `useSyncEngine`)—getting instant optimistic reads, automatic partial-stream subscriptions, re-render isolation from sync status transitions, automatic Service Worker registration, and clean account isolation.
+* **Positive:** A `vinext` app mounts `<SyncProvider scope={...} account={...}>` once in a Server Component layout (from CLI-generated `lib/sync.ts`) and calls a single schema-typed hook per component (`useLiveQuery`, `useDatabase`, `useSyncStatus`, or `useSyncEngine`)-getting instant optimistic reads, automatic partial-stream subscriptions, re-render isolation from sync status transitions, automatic Service Worker registration, and clean account isolation.
 * **Negative / Trade-offs:** `sync-engine/react` requires React 18+ (`useSyncExternalStore`) as a peer dependency in apps that import it.
 * **Implementation:** Implemented in [src/core/config.ts](../../src/core/config.ts), [src/core/engine.ts](../../src/core/engine.ts), [src/client/browser.ts](../../src/client/browser.ts), [src/react/hooks.ts](../../src/react/hooks.ts), [src/react/index.ts](../../src/react/index.ts), [src/compiler/index.ts](../../src/compiler/index.ts), and [src/cli/index.ts](../../src/cli/index.ts), verified by [src/react/hooks.test.ts](../../src/react/hooks.test.ts), [src/compiler/endpoint.test.ts](../../src/compiler/endpoint.test.ts), and [src/cli/index.test.ts](../../src/cli/index.test.ts).

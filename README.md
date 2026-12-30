@@ -60,11 +60,11 @@ npx sync-engine init
 ```
 
 For `framework: 'vinext'`, `init` generates:
-- `initial.sql` — Cloudflare D1 DDL (`app_*`, `sync_*`, deferred composite FKs, `__sync_check__`)
-- `app/api/sync/route.ts` — App Router `POST` handler backed by `D1RemoteStorage`
-- `app/sync-sw.ts` — Service Worker calling `attachSyncWorker(self, ...)`
-- `lib/sync.ts` — `'use client'` module exporting schema-typed `{ SyncProvider, useSyncEngine, useLiveQuery, useDatabase, useSyncStatus }`
-- `authorize.ts` — fail-closed authorization stub (created only if missing; never overwritten by `--force`)
+- `initial.sql` - Cloudflare D1 DDL (`app_*`, `sync_*`, deferred composite FKs, `__sync_check__`)
+- `app/api/sync/route.ts` - App Router `POST` handler backed by `D1RemoteStorage`
+- `app/sync-sw.ts` - Service Worker calling `attachSyncWorker(self, ...)`
+- `lib/sync.ts` - `'use client'` module exporting schema-typed `{ SyncProvider, useSyncEngine, useLiveQuery, useDatabase, useSyncStatus }`
+- `authorize.ts` - fail-closed authorization stub (created only if missing; never overwritten by `--force`)
 
 ### 3. Mount `<SyncProvider>` in a Server Component layout
 
@@ -115,22 +115,22 @@ export function SalesTeam() {
 
 ## Subpath exports
 
-| Subpath | Contents |
-| --- | --- |
-| `@mintcd/sync-engine` | Core exports (`defineSchema`, `defineSyncConfig`, `createSyncEngine`, projections, query, mutation, database) |
-| `@mintcd/sync-engine/schema` | `defineSchema`, `equal`, `lessThanOrEqual`, `Type` |
-| `@mintcd/sync-engine/projection` | `projectSQL`, `projectOrderedKV`, `syncArtifacts` |
-| `@mintcd/sync-engine/query` | Streams, query containment, Kleene $K_3$ evaluator |
-| `@mintcd/sync-engine/mutation` | Guarded transactions, SHA-256 digests, authoritative commit, rebase |
-| `@mintcd/sync-engine/database` | Unified typed `Database` QueryBuilder |
-| `@mintcd/sync-engine/storage` | `D1RemoteStorage`, `IndexedDBLocalStorage`, `compileD1`, binary payload codec |
-| `@mintcd/sync-engine/client` | `HttpSyncClient`, `DirectSyncTransport`, `createBrowserSyncEngine`, `BrowserEngineRegistry` |
-| `@mintcd/sync-engine/server` | `handleSyncRequest`, `AuthorizeFn` |
-| `@mintcd/sync-engine/worker` | `attachSyncWorker` for Service Workers |
-| `@mintcd/sync-engine/react` | `createTypedSyncHooks`, `useSyncEngine`, `useLiveQuery` |
-| `@mintcd/sync-engine/react/hooks` | `createSyncReactHooks` factory for custom React runtimes and testing |
-| `@mintcd/sync-engine/compiler` | `generateD1Migration`, `generateEndpoint`, `generateServiceWorker`, `generateClientHooks` |
-| `@mintcd/sync-engine/cli` | Programmatic `runCli`, `validateSchema`, `loadSchemaConfig` |
+| Subpath                           | Contents                                                                                                      |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `@mintcd/sync-engine`             | Core exports (`defineSchema`, `defineSyncConfig`, `createSyncEngine`, projections, query, mutation, database) |
+| `@mintcd/sync-engine/schema`      | `defineSchema`, `equal`, `lessThanOrEqual`, `Type`                                                            |
+| `@mintcd/sync-engine/projection`  | `projectSQL`, `projectOrderedKV`, `syncArtifacts`                                                             |
+| `@mintcd/sync-engine/query`       | Streams, query containment, Kleene $K_3$ evaluator                                                            |
+| `@mintcd/sync-engine/mutation`    | Guarded transactions, SHA-256 digests, authoritative commit, rebase                                           |
+| `@mintcd/sync-engine/database`    | Unified typed `Database` QueryBuilder                                                                         |
+| `@mintcd/sync-engine/storage`     | `D1RemoteStorage`, `IndexedDBLocalStorage`, `compileD1`, binary payload codec                                 |
+| `@mintcd/sync-engine/client`      | `HttpSyncClient`, `DirectSyncTransport`, `createBrowserSyncEngine`, `BrowserEngineRegistry`                   |
+| `@mintcd/sync-engine/server`      | `handleSyncRequest`, `AuthorizeFn`                                                                            |
+| `@mintcd/sync-engine/worker`      | `attachSyncWorker` for Service Workers                                                                        |
+| `@mintcd/sync-engine/react`       | `createTypedSyncHooks`, `useSyncEngine`, `useLiveQuery`                                                       |
+| `@mintcd/sync-engine/react/hooks` | `createSyncReactHooks` factory for custom React runtimes and testing                                          |
+| `@mintcd/sync-engine/compiler`    | `generateD1Migration`, `generateEndpoint`, `generateServiceWorker`, `generateClientHooks`                     |
+| `@mintcd/sync-engine/cli`         | Programmatic `runCli`, `validateSchema`, `loadSchemaConfig`                                                   |
 
 ## Documentation & Example
 

@@ -7,7 +7,7 @@
 
 [UR002](../1-requirements/srs.md) requires that application developers manipulate data as if there is a single copy, while engine internals and tests also read and write directly against local replicas and the authoritative remote store. Lower-level modules ([query.ts](../../src/core/query.ts) and [mutation.ts](../../src/core/mutation.ts)) expose explicit ASTs (`Query`, `Stream`, `Guard`, `Effect`, `PendingTransaction`), which are ideal for serialization and storage adapters but verbose for everyday queries and writes.
 
-We want one strongly-typed, fluent builder shape—`database.from(entity).[select/insert/update/delete](...).where(...)`—shared across application code, local replicas, and remote stores, while remaining faithful to the [formal model](../2-architecture/1-formal-model.md) and [synchronization model](../2-architecture/2-sync-model.md).
+We want one strongly-typed, fluent builder shape-`database.from(entity).[select/insert/update/delete](...).where(...)`-shared across application code, local replicas, and remote stores, while remaining faithful to the [formal model](../2-architecture/1-formal-model.md) and [synchronization model](../2-architecture/2-sync-model.md).
 
 ## Decisions
 
@@ -16,7 +16,7 @@ We want one strongly-typed, fluent builder shape—`database.from(entity).[selec
 Expose `createDatabase(schema, driver)` in [src/core/database.ts](../../src/core/database.ts) backed by a two-method `DatabaseDriver` (`query(query)` and `write(operations, options)`):
 
 - **Application layer** (`SyncEngine.database` in Milestone 4), **local replicas** (`createLocalDatabase`, later IndexedDB), and **remote stores** (`createRemoteDatabase`, later Cloudflare D1) all expose the exact same `Database<S>` API.
-- All execution methods (`.exec()` and `.transaction(...)`) return `Promise` across every driver—including in-memory reference drivers—so application code and tests never change call syntax when swapping backends.
+- All execution methods (`.exec()` and `.transaction(...)`) return `Promise` across every driver-including in-memory reference drivers-so application code and tests never change call syntax when swapping backends.
 - A driverless `createQueryBuilder(schema)` exposes the exact same fluent chain with `.toQuery()`, `.toStream(streamId)`, and `.toOperation()` so developers can build typed `Query`, `Stream`, and `WriteOperation` ASTs purely.
 
 ### Derive full static types from `Schema<S>` without code generation

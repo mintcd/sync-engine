@@ -69,13 +69,13 @@ npx sync-engine init
 
 Because `sync.config.ts` sets `framework: 'vinext'`, `init` generates five files without overwriting existing files (pass `--force` to regenerate generated files; `init` **never** overwrites an existing `authorize.ts`):
 
-| File | Role |
-| --- | --- |
-| `initial.sql` | Initial Cloudflare D1 DDL (`app_*`, `sync_*`, deferred composite FKs, and `__sync_check__`) |
-| `app/api/sync/route.ts` | App Router `POST` handler importing `env` from `cloudflare:workers`, your `authorize` function, and `handleSyncRequest()` |
-| `app/sync-sw.ts` | Thin Service Worker entry calling `attachSyncWorker(self, ...)` against `/api/sync` |
-| `lib/sync.ts` | `'use client'` module exporting schema-typed `{ SyncProvider, useSyncEngine, useLiveQuery, useDatabase, useSyncStatus }` bound once to `sync.config.ts` (skip with `--no-client`, change path with `--client-out`) |
-| `authorize.ts` | Fail-closed authorization stub (`return false`) created only if missing |
+| File                    | Role                                                                                                                                                                                                               |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `initial.sql`           | Initial Cloudflare D1 DDL (`app_*`, `sync_*`, deferred composite FKs, and `__sync_check__`)                                                                                                                        |
+| `app/api/sync/route.ts` | App Router `POST` handler importing `env` from `cloudflare:workers`, your `authorize` function, and `handleSyncRequest()`                                                                                          |
+| `app/sync-sw.ts`        | Thin Service Worker entry calling `attachSyncWorker(self, ...)` against `/api/sync`                                                                                                                                |
+| `lib/sync.ts`           | `'use client'` module exporting schema-typed `{ SyncProvider, useSyncEngine, useLiveQuery, useDatabase, useSyncStatus }` bound once to `sync.config.ts` (skip with `--no-client`, change path with `--client-out`) |
+| `authorize.ts`          | Fail-closed authorization stub (`return false`) created only if missing                                                                                                                                            |
 
 > **Why `init` generates `lib/sync.ts` instead of `app/layout.tsx`:** Root `app/layout.tsx` is a Server Component that owns your app's `<html>`, fonts, CSS, and session lookup, and many apps only want sync inside an authenticated route group (`app/(workspace)/layout.tsx`). Generating `lib/sync.ts` keeps your layouts Server Components and avoids clobbering existing app shells.
 
@@ -88,7 +88,7 @@ npx wrangler d1 execute company-app --local --file=initial.sql
 npx wrangler d1 execute company-app --remote --file=initial.sql
 ```
 
-Next, replace the fail-closed stub in `authorize.ts`. Check **every** incoming operation—including retries—using your application's verified session credentials. Only an explicit `true` permits the operation; any other return value or thrown error responds with HTTP `403 Forbidden`.
+Next, replace the fail-closed stub in `authorize.ts`. Check **every** incoming operation-including retries-using your application's verified session credentials. Only an explicit `true` permits the operation; any other return value or thrown error responds with HTTP `403 Forbidden`.
 
 ```ts
 // authorize.ts
@@ -114,7 +114,7 @@ export const authorize: AuthorizeFn = async (request, operation, env) => {
 
 ## 4. Mount `<SyncProvider>` in a Server Component layout
 
-Bundle `app/sync-sw.ts` to a public root path (such as `/sync-sw.js` via your Vite/vinext build config), then mount `<SyncProvider>` once in your authenticated layout. Notice that `layout.tsx` **stays a Server Component**—only `lib/sync.ts` has `'use client'`—and `<SyncProvider>` automatically registers `/sync-sw.js` on client mount (pass `swUrl={false}` to disable automatic registration, or `swUrl="/custom-sw.js"` for a custom path):
+Bundle `app/sync-sw.ts` to a public root path (such as `/sync-sw.js` via your Vite/vinext build config), then mount `<SyncProvider>` once in your authenticated layout. Notice that `layout.tsx` **stays a Server Component**-only `lib/sync.ts` has `'use client'`-and `<SyncProvider>` automatically registers `/sync-sw.js` on client mount (pass `swUrl={false}` to disable automatic registration, or `swUrl="/custom-sw.js"` for a custom path):
 
 ```tsx
 // app/(workspace)/layout.tsx (Server Component)
@@ -136,20 +136,20 @@ export default async function WorkspaceLayout({ children }: { children: ReactNod
 How browser compatibility works automatically:
 - **Chromium:** `<SyncProvider>` registers `/sync-sw.js` on mount; tabs post `sync-engine:sync` messages to the Service Worker and register Chromium Background Sync tags (`sync-engine:<scope>`), allowing queued offline edits to finish syncing even after tabs close.
 - **Safari / Firefox / unregistered SW:** `SyncEngine` transparently runs the exact same sync loop in-tab under `navigator.locks`, retrying on `online` and `visibilitychange` events.
-- **Custom PWA caching:** `attachSyncWorker` listens only to `message` and `sync` events—never `fetch`—so you can import `app/sync-sw.ts` inside an existing static-asset caching Service Worker without conflicts.
+- **Custom PWA caching:** `attachSyncWorker` listens only to `message` and `sync` events-never `fetch`-so you can import `app/sync-sw.ts` inside an existing static-asset caching Service Worker without conflicts.
 
 ## 5. Build live UI components with `lib/sync.ts`
 
-Import only the hook each `'use client'` component needs from `lib/sync.ts`—no repeating `syncConfig`, `scope`, `account`, or calling `useSyncEngine` alongside `useLiveQuery`:
+Import only the hook each `'use client'` component needs from `lib/sync.ts`-no repeating `syncConfig`, `scope`, `account`, or calling `useSyncEngine` alongside `useLiveQuery`:
 
-| Hook from `lib/sync` | Re-renders when… | Use it for… |
-| --- | --- | --- |
-| `useLiveQuery(db => ...)` | Only when **that query's rows or completeness** actually change | Lists, detail views, filtered tables |
-| `useDatabase()` | **Never** after initial mount | Write-only buttons, forms, mutations |
-| `useSyncStatus()` | Only when `status` (`idle`/`syncing`/counts) or `ready` changes | Header sync badge, "Sync now" button |
-| `useSyncEngine()` | When `status` or `conflicts` changes | Conflict banners, debug panels, or all-in-one widgets |
+| Hook from `lib/sync`      | Re-renders when…                                                | Use it for…                                           |
+| ------------------------- | --------------------------------------------------------------- | ----------------------------------------------------- |
+| `useLiveQuery(db => ...)` | Only when **that query's rows or completeness** actually change | Lists, detail views, filtered tables                  |
+| `useDatabase()`           | **Never** after initial mount                                   | Write-only buttons, forms, mutations                  |
+| `useSyncStatus()`         | Only when `status` (`idle`/`syncing`/counts) or `ready` changes | Header sync badge, "Sync now" button                  |
+| `useSyncEngine()`         | When `status` or `conflicts` changes                            | Conflict banners, debug panels, or all-in-one widgets |
 
-`<SyncProvider>` places only stable engine references (`{ schema, scope, engine, ready, database }`) in React Context—never `status` or `conflicts`—so status transitions (`idle → syncing → idle`) **never** trigger unnecessary re-renders in `useLiveQuery()` or `useDatabase()` components. All hooks are SSR-safe during `vinext` server rendering (`ready: false` / `status: 'loading'` until hydration).
+`<SyncProvider>` places only stable engine references (`{ schema, scope, engine, ready, database }`) in React Context-never `status` or `conflicts`-so status transitions (`idle → syncing → idle`) **never** trigger unnecessary re-renders in `useLiveQuery()` or `useDatabase()` components. All hooks are SSR-safe during `vinext` server rendering (`ready: false` / `status: 'loading'` until hydration).
 
 ```tsx
 // app/components/SalesTeam.tsx
@@ -233,7 +233,7 @@ export function SalesTeam() {
         <ul>
           {employees.rows.map(emp => (
             <li key={emp.id}>
-              {emp.id} — salary: {emp.values.salary}
+              {emp.id} - salary: {emp.values.salary}
               <button onClick={() => raiseSalary(emp.id, emp.values.salary)}>+10</button>
             </li>
           ))}
@@ -255,10 +255,10 @@ During render, `useLiveQuery` executes your callback synchronously on a pure `cr
 1. **Account switching:** Pass the signed-in user's ID as `account` on `<SyncProvider scope={...} account={...}>`. Changing `account` releases and closes the previous account's IndexedDB (`company-app:<oldAccount>`) and opens the new account's isolated database (`company-app:<newAccount>`).
 2. **Conflict UX:** On partial replicas, a local edit whose cross-row constraint references uncached records evaluates to Kleene `unknown` and is admitted optimistically offline; if D1 rejects it on sync, rebase restores the confirmed value automatically and pushes a `ConflictEvent` into `conflicts` (via `useSyncEngine()`). Surface conflicts in a toast or banner rather than silently dropping feedback.
 3. **Log compaction (Cloudflare Cron Trigger):** `sync_change` grows with writes. Schedule a periodic Worker cron job calling `new D1RemoteStorage(env.DB, schema).compact(scope, throughSeq)` to prune old change payloads. Any offline client whose `confirmedSeq` falls below `minRetainedSeq` automatically recovers via paginated snapshot fallback (`resyncRequired: true`) and rebases its surviving pending queue.
-4. **Regenerating after schema changes:** After updating `sync.config.ts`, run `npx sync-engine validate` and `npx sync-engine generate endpoint --framework vinext --out app/api/sync/route.ts --force` (and `generate sw` — `lib/sync.ts` imports `sync.config.ts` directly so it picks up schema edits automatically unless you move it with `npx sync-engine generate client --out <path>`). For existing production D1 databases, write explicit `ALTER TABLE` SQL migrations rather than re-running `initial.sql`.
+4. **Regenerating after schema changes:** After updating `sync.config.ts`, run `npx sync-engine validate` and `npx sync-engine generate endpoint --framework vinext --out app/api/sync/route.ts --force` (and `generate sw` - `lib/sync.ts` imports `sync.config.ts` directly so it picks up schema edits automatically unless you move it with `npx sync-engine generate client --out <path>`). For existing production D1 databases, write explicit `ALTER TABLE` SQL migrations rather than re-running `initial.sql`.
 
 ## Further reading
 
-- [Linear code walkthrough](./linear-walkthrough.md) — full architecture from `defineSchema` to CLI
-- [Synchronization model](../2-architecture/2-sync-model.md) — formal guarantees, Kleene $K_3$, rebase, and compaction
-- [ADR010 — Service Worker](../3-decisions/010-service-worker.md) and [ADR011 — Live queries & React hooks](../3-decisions/011-live-queries-and-react.md)
+- [Linear code walkthrough](./linear-walkthrough.md) - full architecture from `defineSchema` to CLI
+- [Synchronization model](../2-architecture/2-sync-model.md) - formal guarantees, Kleene $K_3$, rebase, and compaction
+- [ADR010 - Service Worker](../3-decisions/010-service-worker.md) and [ADR011 - Live queries & React hooks](../3-decisions/011-live-queries-and-react.md)

@@ -12,13 +12,13 @@ A valid instance $I \in \operatorname{Inst}(S)$ enforces three families of globa
 
 Under the **Invariant Confluence** ($\mathcal{I}$-confluence) theorem of [Bailis et al. (2014)](https://arxiv.org/abs/1402.2237) and the **CALM** theorem of [Hellerstein & Alvaro (2019)](https://arxiv.org/abs/1901.01930), concurrent offline transactions can execute without coordination and merge safely if and only if $\operatorname{Inst}(S)$ is closed under the merge operator $\sqcup$. Arbitrary categorical schemas with global constraints are **not $\mathcal{I}$-confluent** under record-wise or field-wise CRDT merges:
 
-| Constraint family | Locally valid concurrent edits | Merged result |
-| --- | --- | --- |
-| Referential totality | Replica 1 deletes `ada` (after reassigning existing reports). Replica 2 inserts `eve` with `manager = ada`. | `eve.manager = ada` is a dangling reference. |
-| Scalar inequality | Starting from `ada.salary = 100`, `sam.salary = 70`: Replica 1 lowers `ada` to `60` (and `sam` is absent from its cache or lowered to `50`). Replica 2 raises `sam` to `90`. | `sam.salary = 90 > 60 = ada.salary` violates `Employee.salary ≤ Employee.manager.salary`. |
-| Path equation | Replica 1 moves `ada` to `engineering`. Replica 2 sets `sam.manager = ada` while `sam` remains in `sales`. | `sam.manager.worksIn = engineering ≠ sales = sam.worksIn`. |
+| Constraint family    | Locally valid concurrent edits                                                                                                                                               | Merged result                                                                             |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Referential totality | Replica 1 deletes `ada` (after reassigning existing reports). Replica 2 inserts `eve` with `manager = ada`.                                                                  | `eve.manager = ada` is a dangling reference.                                              |
+| Scalar inequality    | Starting from `ada.salary = 100`, `sam.salary = 70`: Replica 1 lowers `ada` to `60` (and `sam` is absent from its cache or lowered to `50`). Replica 2 raises `sam` to `90`. | `sam.salary = 90 > 60 = ada.salary` violates `Employee.salary ≤ Employee.manager.salary`. |
+| Path equation        | Replica 1 moves `ada` to `engineering`. Replica 2 sets `sam.manager = ada` while `sam` remains in `sales`.                                                                   | `sam.manager.worksIn = engineering ≠ sales = sam.worksIn`.                                |
 
-Pure join-semilattice CRDTs (such as per-row or per-field LWW registers) guarantee state convergence, but the converged state need not belong to $\operatorname{Inst}(S)$. Because the [requirements](../1-requirements/srs.md) and [README](../README.md) designate the remote database as the source of truth, `sync-engine` adopts **Server-Authoritative Optimistic Replication with Rebase**—building on the tentative/committed execution model of [Bayou (Terry et al., 1995)](https://doi.org/10.1145/224056.224070) and the optimistic replication framework of [Saito & Shapiro (2005)](https://doi.org/10.1145/1057977.1057980), combined with precondition-guarded mutations and stream-defined partial views.
+Pure join-semilattice CRDTs (such as per-row or per-field LWW registers) guarantee state convergence, but the converged state need not belong to $\operatorname{Inst}(S)$. Because the [requirements](../1-requirements/srs.md) and [README](../README.md) designate the remote database as the source of truth, `sync-engine` adopts **Server-Authoritative Optimistic Replication with Rebase**-building on the tentative/committed execution model of [Bayou (Terry et al., 1995)](https://doi.org/10.1145/224056.224070) and the optimistic replication framework of [Saito & Shapiro (2005)](https://doi.org/10.1145/1057977.1057980), combined with precondition-guarded mutations and stream-defined partial views.
 
 ## Authoritative state and linearized history
 
@@ -53,11 +53,11 @@ A replica does not submit blind overwrites. A submitted (and locally queued) **t
 1. **Metadata** $\mathrm{meta} = (\mathrm{scope}, \mathrm{origin}, \mathrm{originSeq}, \mathrm{txId})$, where $\mathrm{originSeq} \in \mathbb{N}^+$ is the replica's monotonic local commit sequence (from `sync_state.lastSeq`).
 2. **Precondition guard set** $G$: a finite set of atomic assertions evaluated against the target state immediately before applying $\Delta$:
 
-   | Guard | Meaning | Conflict class prevented |
-   | --- | --- | --- |
-   | $\mathrm{absent}(A, k)$ | $k \notin \operatorname{dom}(M_A)$ | Duplicate creation / resurrection of an existing key |
-   | $\mathrm{exists}(A, k, \tau)$ | $k \in \operatorname{dom}(M_A)$ and record version equals $\tau$ | Row-level write–write and read–write conflicts (strict OCC) |
-   | $\mathrm{fieldEquals}(A, k, f, x)$ | $k \in \operatorname{dom}(M_A)$ and $M_A(k)[f] = x$ | Field-level conflicts while allowing edits to disjoint fields to commute |
+   | Guard                              | Meaning                                                          | Conflict class prevented                                                 |
+   | ---------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------ |
+   | $\mathrm{absent}(A, k)$            | $k \notin \operatorname{dom}(M_A)$                               | Duplicate creation / resurrection of an existing key                     |
+   | $\mathrm{exists}(A, k, \tau)$      | $k \in \operatorname{dom}(M_A)$ and record version equals $\tau$ | Row-level write–write and read–write conflicts (strict OCC)              |
+   | $\mathrm{fieldEquals}(A, k, f, x)$ | $k \in \operatorname{dom}(M_A)$ and $M_A(k)[f] = x$              | Field-level conflicts while allowing edits to disjoint fields to commute |
 
 3. **Ordered mutation list** $\Delta = [\delta_0, \dots, \delta_{m-1}]$, where each $\delta_i$ is one of:
    - $\mathrm{insert}(A, k, r)$: creates $k \mapsto r$ where $r \in R_A$ supplies every declared arrow in $G_A$ (requires $k \notin \operatorname{dom}(M_A)$).
@@ -87,7 +87,7 @@ A replica pushes its pending queue in FIFO local commit order. When $T_1$ commit
 The model distinguishes two representations of a transaction:
 
 - **Outbound / pending log (client-owned):** stores the guarded transaction $(\mathrm{meta}, G, \Delta)$ so the client can rebase it onto new server states and push it for validation.
-- **Authoritative committed log (server-owned):** stores the canonical materialized effects (`put` full records and `delete` tombstones) alongside $(\mathrm{scope}, \mathrm{origin}, \mathrm{txId}, h_s)$. Materializing full records lets any downstream replica—including a partial replica seeing a record enter its view for the first time—apply updates without needing prior field values.
+- **Authoritative committed log (server-owned):** stores the canonical materialized effects (`put` full records and `delete` tombstones) alongside $(\mathrm{scope}, \mathrm{origin}, \mathrm{txId}, h_s)$. Materializing full records lets any downstream replica-including a partial replica seeing a record enter its view for the first time-apply updates without needing prior field values.
 
 ## Authoritative commit transition
 
@@ -110,7 +110,7 @@ If a push contains an ordered batch $[T_1, \dots, T_k]$ from one replica, the se
 A local replica's state is a 4-tuple $(C, s, B, Q)$:
 
 - $C$: the finite set of active subscribed **streams** (its coverage; for a complete replica, $C = \top$).
-- $s \in \mathbb{N}$: the **confirmed watermark**—a single consistent server sequence across all active streams in $C$.
+- $s \in \mathbb{N}$: the **confirmed watermark**-a single consistent server sequence across all active streams in $C$.
 - $B = \pi_C(I_s)$: the **confirmed base partial instance** at sequence $s$, together with confirmed versions $v_B(A, k) = v_s(A, k)$ for present keys.
 - $Q = [T_1, \dots, T_m]$: the FIFO **pending queue** of locally admitted, not-yet-confirmed transactions.
 
@@ -214,12 +214,12 @@ If Stream 1 (`Department`) were held at sequence `10` while Stream 2 (`Employee`
 
 When authoritative transaction $T_s$ transitions $I_{s-1} \to I_s$, let $M_{\mathrm{old}} = \llbracket \phi \rrbracket(I_{s-1})$ and $M_{\mathrm{new}} = \llbracket \phi \rrbracket(I_s)$. For each affected key $(A, k)$, stream $\phi$ emits one of four transitions:
 
-| Condition across $I_{s-1} \to I_s$ | Meaning | Event on $\phi$ | Client base update (ref-counted across $C$) |
-| --- | --- | --- | --- |
-| $(A, k) \notin M_{\mathrm{old}},\; (A, k) \in M_{\mathrm{new}}$ | Created or updated to enter $\phi$ | `upsert(A, k, r', v=s)` | Set `Present(r')`; attach $\phi$ to $(A, k)$ |
-| $(A, k) \in M_{\mathrm{old}},\; (A, k) \in M_{\mathrm{new}},\; r \neq r'$ | Modified while staying in $\phi$ | `upsert(A, k, r', v=s)` | Update `Present(r')` and version `s` |
-| $(A, k) \in M_{\mathrm{old}},\; (A, k) \notin M_{\mathrm{new}},\; k \notin \operatorname{dom}(I_s(A))$ | Globally deleted | `delete(A, k, v=s)` | Transition to `Absent`; detach all streams |
-| $(A, k) \in M_{\mathrm{old}},\; (A, k) \notin M_{\mathrm{new}},\; k \in \operatorname{dom}(I_s(A))$ | Still exists globally, left $\phi$ | `leave(A, k)` | Detach $\phi$; if no other active stream in $C$ holds $(A, k)$ and $Q$ does not pin it, transition `Present → Unknown` |
+| Condition across $I_{s-1} \to I_s$                                                                     | Meaning                            | Event on $\phi$         | Client base update (ref-counted across $C$)                                                                            |
+| ------------------------------------------------------------------------------------------------------ | ---------------------------------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| $(A, k) \notin M_{\mathrm{old}},\; (A, k) \in M_{\mathrm{new}}$                                        | Created or updated to enter $\phi$ | `upsert(A, k, r', v=s)` | Set `Present(r')`; attach $\phi$ to $(A, k)$                                                                           |
+| $(A, k) \in M_{\mathrm{old}},\; (A, k) \in M_{\mathrm{new}},\; r \neq r'$                              | Modified while staying in $\phi$   | `upsert(A, k, r', v=s)` | Update `Present(r')` and version `s`                                                                                   |
+| $(A, k) \in M_{\mathrm{old}},\; (A, k) \notin M_{\mathrm{new}},\; k \notin \operatorname{dom}(I_s(A))$ | Globally deleted                   | `delete(A, k, v=s)`     | Transition to `Absent`; detach all streams                                                                             |
+| $(A, k) \in M_{\mathrm{old}},\; (A, k) \notin M_{\mathrm{new}},\; k \in \operatorname{dom}(I_s(A))$    | Still exists globally, left $\phi$ | `leave(A, k)`           | Detach $\phi$; if no other active stream in $C$ holds $(A, k)$ and $Q$ does not pin it, transition `Present → Unknown` |
 
 ```mermaid
 stateDiagram-v2
@@ -250,7 +250,7 @@ On a partial replica $P$, references, guards, and schema constraints are evaluat
   - The empty path yields $k$.
   - Each step $f: X \to Y$ reads $k' = r[f]$. If $Y \in \mathbf{T}$ or no further steps remain, return $k'$. If $Y$ is an entity and further steps follow, look up $P_Y(k')$: continue if `Present(r')`; terminate with $\mathbf{U}$ if `Unknown`; if `Absent`, dereferencing fails and any constraint traversing this step (along with the reference check for $f$) evaluates to $\mathbf{F}$.
 - **Atomic predicates:**
-  - Referential check $k[f] \in \operatorname{dom}(M_B)$ yields $\mathbf{T}$ if `Present`, $\mathbf{F}$ if `Absent`, and $\mathbf{U}$ if `Unknown`—giving exact formal semantics to `enforcement: 'whenAvailable'` in [ADR003](../3-decisions/003-projection.md).
+  - Referential check $k[f] \in \operatorname{dom}(M_B)$ yields $\mathbf{T}$ if `Present`, $\mathbf{F}$ if `Absent`, and $\mathbf{U}$ if `Unknown`-giving exact formal semantics to `enforcement: 'whenAvailable'` in [ADR003](../3-decisions/003-projection.md).
   - Path comparisons $p(k) = q(k)$ and $p(k) \le q(k)$ yield $\mathbf{T}$ or $\mathbf{F}$ when both endpoints evaluate to concrete values, and $\mathbf{U}$ if either endpoint evaluates to $\mathbf{U}$.
 - **Universal quantification** $\forall k \in I(A).\; \psi(k)$:
   - $\mathbf{F}$ if **any** present $k \in P_A$ satisfies $\psi_P(k) = \mathbf{F}$ (since $\mathbf{F} \land \mathbf{U} = \mathbf{F}$ in $K_3$).
@@ -293,7 +293,7 @@ Together, [1-formal-model.md](./1-formal-model.md) and this model establish seve
 1. **Authoritative Validity (Safety):** Every committed server state $I_s$ belongs to $\operatorname{Inst}(S)$.
 2. **Local Optimistic Soundness:** In every local view $V(B, Q)$, no locally decidable guard or schema constraint evaluates to $\mathbf{F}$.
 3. **At-Most-Once Commit (Idempotency):** Each $(\mathrm{scope}, \mathrm{origin}, \mathrm{txId})$ commits at most once on the server; identical retries return the original outcome, and conflicting reuse of a `txId` is rejected.
-4. **Transaction & Cut Atomicity:** Confirmed base state $B$ always equals $\pi_C(I_s)$ for a single committed sequence $s$—never a half-applied transaction or a torn cross-stream cut.
+4. **Transaction & Cut Atomicity:** Confirmed base state $B$ always equals $\pi_C(I_s)$ for a single committed sequence $s$-never a half-applied transaction or a torn cross-stream cut.
 5. **Quiescent Convergence:** When all pending queues drain ($Q = \emptyset$) and replicas synchronize to sequence $s$, any two replicas $R_1, R_2$ agree identically on every record in $C_1 \cap C_2$, matching $I_s$.
 6. **Session Consistency (Monotonic Reads & Read-Your-Writes):** A replica's confirmed watermark $s$ never decreases, and every locally admitted transaction remains visible in $V(B, Q)$ until confirmed into $B$ or explicitly rejected during rebase.
 7. **Eviction Safety:** Local stream unsubscription shrinks coverage $C$ without producing tombstones, affecting authoritative state, or evicting records pinned by $Q$.

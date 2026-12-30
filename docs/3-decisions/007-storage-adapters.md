@@ -7,7 +7,7 @@
 
 [ADR003](./003-projection.md) produces role-specific, serializable storage plans (`SQLSchema` for `role: 'remote'`, `OrderedKVSchema` for `role: 'local'`), and [ADR004](./004-query-and-streams.md)–[ADR006](./006-query-builder.md) define the pure query/stream, guarded-mutation/rebase, and unified `Database<S>` query-builder layers.
 
-We now need concrete persistence adapters for the two initial storage targets—**Cloudflare D1** (authoritative remote SQL) and **IndexedDB** (optimistic local Ordered KV)—under explicit storage contracts that guarantee:
+We now need concrete persistence adapters for the two initial storage targets-**Cloudflare D1** (authoritative remote SQL) and **IndexedDB** (optimistic local Ordered KV)-under explicit storage contracts that guarantee:
 
 1. Both adapters expose the exact same `DatabaseDriver` so `createDatabase(schema, adapter.driver(scope))` provides one fluent `database.from(...)` surface everywhere.
 2. All writes, constraint checks, log appends, and cursor/base-shadow updates are atomic within each database's native transaction model (`D1Database.batch()` for D1; single `IDBTransaction` without non-IDB microtasks for IndexedDB).
@@ -23,18 +23,18 @@ Define two role-specific interfaces in [src/storage/types.ts](../../src/storage/
   - `plan: SQLSchema` (always `role: 'remote'`, `replica: 'complete'`)
   - `registerReplica`, `revokeReplica`, `getReplicaAuth`, `getScopeState`
   - `query(scope, query)`
-  - `commitBatch(scope, transactions)` — executes the 6-step authoritative transition atomically per transaction
-  - `pullDeltas(scope, streams, afterSeq)` — streams `upsert`/`delete`/`leave` events or `{ resyncRequired: true }` when `afterSeq < minRetainedSeq`
-  - `snapshotPage(scope, stream, options?)` — returns `{ snapshotSeq, rows, next? }` in key order for multi-page bootstrap
-  - `compact(scope, throughSeq, pruneOriginHorizons?)` — advances `minRetainedSeq` and `sync_auth.minRetainedOriginSeq` atomically
+  - `commitBatch(scope, transactions)` - executes the 6-step authoritative transition atomically per transaction
+  - `pullDeltas(scope, streams, afterSeq)` - streams `upsert`/`delete`/`leave` events or `{ resyncRequired: true }` when `afterSeq < minRetainedSeq`
+  - `snapshotPage(scope, stream, options?)` - returns `{ snapshotSeq, rows, next? }` in key order for multi-page bootstrap
+  - `compact(scope, throughSeq, pruneOriginHorizons?)` - advances `minRetainedSeq` and `sync_auth.minRetainedOriginSeq` atomically
 - **`LocalStorageAdapter`** (optimistic replica):
   - `plan: OrderedKVSchema` (`role: 'local'`, `replica: 'complete' | 'partial'`)
   - `getScopeState`, `getStreams`, `getPending`, `query(scope, query)`
-  - `commitOptimistic(scope, input)` — validates under Kleene $K_3$, updates `app_*`, `sync_base`, `sync_pending_tx`, and `sync_pending_by_tx` in one transaction
-  - `rebase(scope, input)` — restores confirmed base from `sync_base`, applies stream deltas, prunes settled work, replays surviving pending writes, and sweeps unowned non-pinned keys
-  - `stageSnapshotPage(...)` + `activateStagedStream(...)` — crash-resumable multi-page bootstrap through `sync_bootstrap_stage` aligned to a consistent cut
-  - `installSnapshot(scope, input)` — single-shot snapshot activation + rebase
-  - `unsubscribeStream(scope, streamId)` — ref-counted eviction respecting pending pinning
+  - `commitOptimistic(scope, input)` - validates under Kleene $K_3$, updates `app_*`, `sync_base`, `sync_pending_tx`, and `sync_pending_by_tx` in one transaction
+  - `rebase(scope, input)` - restores confirmed base from `sync_base`, applies stream deltas, prunes settled work, replays surviving pending writes, and sweeps unowned non-pinned keys
+  - `stageSnapshotPage(...)` + `activateStagedStream(...)` - crash-resumable multi-page bootstrap through `sync_bootstrap_stage` aligned to a consistent cut
+  - `installSnapshot(scope, input)` - single-shot snapshot activation + rebase
+  - `unsubscribeStream(scope, streamId)` - ref-counted eviction respecting pending pinning
 
 ### Use a versioned binary codec for `Blob` payloads (`src/storage/codec.ts`)
 
@@ -67,6 +67,6 @@ Cloudflare D1 executes atomic multi-statement transactions via `db.batch([...])`
 
 ## Consequences
 
-* **Positive:** Real Cloudflare D1 tests (via Miniflare) and IndexedDB tests verify the full storage + sync stack—cyclic deferred FKs, cross-record SQL constraint rollbacks, D1 blob/bool conversions, CAS serialization, crash-resumable multi-page bootstrap, rebase, and pending-pinned eviction.
+* **Positive:** Real Cloudflare D1 tests (via Miniflare) and IndexedDB tests verify the full storage + sync stack-cyclic deferred FKs, cross-record SQL constraint rollbacks, D1 blob/bool conversions, CAS serialization, crash-resumable multi-page bootstrap, rebase, and pending-pinned eviction.
 * **Negative / Trade-offs:** High contention on a single `scope` in D1 can trigger CAS retries on `lastSeq`; per-scope partitioning (one scope per workspace/account) keeps contention low.
 * **Follow-up Actions:** Implement `src/storage/` (D1 and IndexedDB adapters) with tests, then build the HTTP wire protocol and `SyncEngine` orchestrator in Milestone 4.

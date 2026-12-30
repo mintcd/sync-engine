@@ -22,9 +22,9 @@ Define a minimal read-only `InstanceView` interface (`mode`, `streams`, `lookup(
 
 Model `Stream` as a discriminated union matching `sync_stream.coverageMode` in [sync-schema.ts](../../src/core/sync-schema.ts):
 
-- `fullEntity`: `{ id, coverageMode: 'fullEntity', entity }` — covers the entire existence domain of `entity`; missing keys are globally `absent`.
-- `point`: `{ id, coverageMode: 'point', entity, key }` — covers one key's existence domain; missing `key` is globally `absent`.
-- `predicate`: `{ id, coverageMode: 'predicate', entity, where }` — conjunction (`AND`) of atomic `FieldPredicate` filters (`eq`, `gt`, `gte`, `lt`, `lte`, `in`) on declared arrows of `entity`; missing keys are known not to satisfy `where`, while their global existence remains `unknown`.
+- `fullEntity`: `{ id, coverageMode: 'fullEntity', entity }` - covers the entire existence domain of `entity`; missing keys are globally `absent`.
+- `point`: `{ id, coverageMode: 'point', entity, key }` - covers one key's existence domain; missing `key` is globally `absent`.
+- `predicate`: `{ id, coverageMode: 'predicate', entity, where }` - conjunction (`AND`) of atomic `FieldPredicate` filters (`eq`, `gt`, `gte`, `lt`, `lte`, `in`) on declared arrows of `entity`; missing keys are known not to satisfy `where`, while their global existence remains `unknown`.
 
 Every stream value is plain JSON-compatible data (with `Uint8Array` for `Type.Blob`) that can be validated against a `Schema` via `validateStream(schema, stream)`, stored in `sync_stream.definition`, and evaluated in $O(1)$ per record via `matchesStream()`.
 
@@ -50,7 +50,7 @@ Given a stream $\phi$, an entity/key, and the `before` / `after` logical records
 - `evaluatePath(schema, instance, path, startId)` returns `{ status: 'value', value }`, `{ status: 'broken', missingEntity, missingId }` (encountered an `absent` target while traversing), or `{ status: 'unknown', unknownEntity, unknownId }` (encountered an `unknown` target outside local coverage).
 - `evaluateConstraints(schema, instance)` checks record field shapes/types, referential totality, `equal`, and `lessThanOrEqual` across all present records and returns `{ status: 'true' | 'false' | 'unknown', violations }`:
   - Any definite violation yields `status: 'false'` ($\mathbf{F} \land \mathbf{U} = \mathbf{F}$).
-  - Universal quantification over an entity without full coverage yields at most `'unknown'`, never `'true'`—so modifying `ada.salary` while `sam` is uncached is optimistically admissible locally and strictly verified on the server.
+  - Universal quantification over an entity without full coverage yields at most `'unknown'`, never `'true'`-so modifying `ada.salary` while `sam` is uncached is optimistically admissible locally and strictly verified on the server.
   - On any `mode: 'complete'` instance, `status` is strictly `'true'` or `'false'`.
 
 ## Options Considered
