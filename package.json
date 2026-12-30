@@ -1,6 +1,6 @@
 {
   "name": "@mintcd/sync-engine",
-  "version": "0.1.0",
+  "version": "3.0.0",
   "description": "Offline-first sync engine with categorical schema invariants, Cloudflare D1 remote storage, IndexedDB local replicas, live queries, Service Worker background sync, and React/vinext hooks.",
   "license": "MIT",
   "type": "module",
